@@ -1,0 +1,90 @@
+package com.example
+
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.activity.enableEdgeToEdge
+import androidx.activity.viewModels
+import androidx.compose.runtime.getValue
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.example.game.AppScreen
+import com.example.game.GameViewModel
+import com.example.ui.CardsScreen
+import com.example.ui.DinosScreen
+import com.example.ui.GameScreen
+import com.example.ui.HomeScreen
+import com.example.ui.MissionsScreen
+import com.example.ui.ShopScreen
+import com.example.ui.theme.DinoCaosTheme
+
+class MainActivity : ComponentActivity() {
+    private val viewModel: GameViewModel by viewModels()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        enableEdgeToEdge()
+        setContent {
+            DinoCaosTheme {
+                val screen by viewModel.screen.collectAsStateWithLifecycle()
+                val saveData by viewModel.saveData.collectAsStateWithLifecycle()
+                val selectedDiff by viewModel.selectedDifficulty.collectAsStateWithLifecycle()
+                val hud by viewModel.hud.collectAsStateWithLifecycle()
+
+                when (screen) {
+                    AppScreen.MENU -> HomeScreen(
+                        saveData = saveData,
+                        selectedDifficulty = selectedDiff,
+                        onSelectDifficulty = viewModel::selectDifficulty,
+                        onPlay = viewModel::startRun,
+                        onNavigate = viewModel::openScreen,
+                        onToggleSound = viewModel::toggleSound,
+                        onToggleHaptics = viewModel::toggleHaptics,
+                        onStartTutorial = viewModel::startTutorial,
+                    )
+
+                    AppScreen.PLAYING -> GameScreen(
+                        engine = viewModel.engine,
+                        hud = hud,
+                        onJump = viewModel::onJump,
+                        onDuckChanged = viewModel::onDuckChanged,
+                        onDash = viewModel::onDash,
+                        onPause = viewModel::pauseGame,
+                        onResume = viewModel::resumeGame,
+                        onRetry = viewModel::startRun,
+                        onPickCard = viewModel::pickCard,
+                        onSkipTutorial = viewModel::skipTutorial,
+                        onBackToMenu = { viewModel.openScreen(AppScreen.MENU) },
+                    )
+
+                    AppScreen.CARDS -> CardsScreen(
+                        saveData = saveData,
+                        onBack = { viewModel.openScreen(AppScreen.MENU) },
+                    )
+
+                    AppScreen.SHOP -> ShopScreen(
+                        saveData = saveData,
+                        onBuyUpgrade = viewModel::buyUpgrade,
+                        onBack = { viewModel.openScreen(AppScreen.MENU) },
+                    )
+
+                    AppScreen.DINOS -> DinosScreen(
+                        saveData = saveData,
+                        onUnlockOrSelect = viewModel::unlockOrSelectSkin,
+                        onBack = { viewModel.openScreen(AppScreen.MENU) },
+                    )
+
+                    AppScreen.MISSIONS -> MissionsScreen(
+                        saveData = saveData,
+                        onClaim = viewModel::claimMission,
+                        onBack = { viewModel.openScreen(AppScreen.MENU) },
+                    )
+                }
+            }
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        viewModel.pauseGame()
+    }
+}

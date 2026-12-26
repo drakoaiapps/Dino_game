@@ -1,0 +1,122 @@
+package com.example.game
+
+import android.content.Context
+import android.content.SharedPreferences
+import org.json.JSONArray
+import org.json.JSONObject
+
+class DinoRepository(context: Context) {
+    private val prefs: SharedPreferences =
+        context.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
+
+    fun load(): PlayerSaveData {
+        val raw = prefs.getString(KEY_SAVE, null) ?: return PlayerSaveData()
+        return runCatching {
+            val json = JSONObject(raw)
+            val unlocked = mutableSetOf(DinoSkinId.REXI)
+            json.optJSONArray("unlockedSkins")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    DinoSkinId.entries.firstOrNull { it.name == arr.optString(i) }
+                        ?.let { unlocked.add(it) }
+                }
+            }
+            val selected = DinoSkinId.entries.firstOrNull {
+                it.name == json.optString("selectedSkin", DinoSkinId.REXI.name)
+            } ?: DinoSkinId.REXI
+
+            val upgrades = mutableMapOf<UpgradeId, Int>()
+            json.optJSONObject("upgradeLevels")?.let { obj ->
+                UpgradeId.entries.forEach { id ->
+                    val lvl = obj.optInt(id.name, 0)
+                    if (lvl > 0) upgrades[id] = lvl
+                }
+            }
+
+            val discovered = mutableSetOf(
+                CardId.DOUBLE_JUMP_PLUS,
+                CardId.WIND_BOOTS,
+                CardId.AMBER_MAGNET,
+            )
+            json.optJSONArray("discoveredCards")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    CardId.entries.firstOrNull { it.name == arr.optString(i) }
+                        ?.let { discovered.add(it) }
+                }
+            }
+
+            val missionProgress = mutableMapOf<String, Int>()
+            json.optJSONObject("missionProgress")?.let { obj ->
+                val keys = obj.keys()
+                while (keys.hasNext()) {
+                    val k = keys.next()
+                    missionProgress[k] = obj.optInt(k, 0)
+                }
+            }
+
+            val claimed = mutableSetOf<String>()
+            json.optJSONArray("claimedMissions")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    claimed.add(arr.optString(i))
+                }
+            }
+
+            PlayerSaveData(
+                amber = json.optInt("amber", 0),
+                bestScore = json.optInt("bestScore", 0),
+                bestScoreNormal = json.optInt("bestScoreNormal", 0),
+                bestScoreHard = json.optInt("bestScoreHard", 0),
+                bestScoreChaos = json.optInt("bestScoreChaos", 0),
+                maxDistance = json.optInt("maxDistance", 0),
+                totalBossesDefeated = json.optInt("totalBossesDefeated", 0),
+                totalRuns = json.optInt("totalRuns", 0),
+                unlockedSkins = unlocked,
+                selectedSkin = if (selected in unlocked) selected else DinoSkinId.REXI,
+                upgradeLevels = upgrades,
+                discoveredCards = discovered,
+                missionProgress = missionProgress,
+                claimedMissions = claimed,
+                soundEnabled = json.optBoolean("soundEnabled", true),
+                hapticsEnabled = json.optBoolean("hapticsEnabled", true),
+                tutorialCompleted = json.optBoolean("tutorialCompleted", false),
+            )
+        }.getOrElse { PlayerSaveData() }
+    }
+
+    fun save(data: PlayerSaveData) {
+        val json = JSONObject().apply {
+            put("amber", data.amber)
+            put("bestScore", data.bestScore)
+            put("bestScoreNormal", data.bestScoreNormal)
+            put("bestScoreHard", data.bestScoreHard)
+            put("bestScoreChaos", data.bestScoreChaos)
+            put("maxDistance", data.maxDistance)
+            put("totalBossesDefeated", data.totalBossesDefeated)
+            put("totalRuns", data.totalRuns)
+            put("unlockedSkins", JSONArray(data.unlockedSkins.map { it.name }))
+            put("selectedSkin", data.selectedSkin.name)
+            put(
+                "upgradeLevels",
+                JSONObject().apply {
+                    data.upgradeLevels.forEach { (k, v) -> put(k.name, v) }
+                },
+            )
+            put("discoveredCards", JSONArray(data.discoveredCards.map { it.name }))
+            put(
+                "missionProgress",
+                JSONObject().apply {
+                    data.missionProgress.forEach { (k, v) -> put(k, v) }
+                },
+            )
+            put("claimedMissions", JSONArray(data.claimedMissions.toList()))
+            put("soundEnabled", data.soundEnabled)
+            put("hapticsEnabled", data.hapticsEnabled)
+            put("tutorialCompleted", data.tutorialCompleted)
+        }
+        prefs.edit().putString(KEY_SAVE, json.toString()).apply()
+    }
+
+    companion object {
+        private const val PREFS_NAME = "dino_caos_offline_save"
+        private const val KEY_SAVE = "save_v1"
+    }
+}

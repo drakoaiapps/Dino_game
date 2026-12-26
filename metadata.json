@@ -1,0 +1,6 @@
+{
+  "name": "Dino Caos",
+  "description": "Runner jurássico offline com agachar, dash, cartas roguelite, chefões épicos e progressão permanente.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

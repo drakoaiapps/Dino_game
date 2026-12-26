@@ -1,0 +1,619 @@
+package com.example.game
+
+import androidx.compose.ui.graphics.Color
+
+enum class AppScreen {
+    MENU,
+    PLAYING,
+    CARDS,
+    SHOP,
+    DINOS,
+    MISSIONS,
+}
+
+enum class GamePhase {
+    IDLE,
+    PLAYING,
+    DRAFT,
+    PAUSED,
+    GAME_OVER,
+}
+
+enum class Difficulty(
+    val id: String,
+    val label: String,
+    val subtitle: String,
+    val baseSpeed: Float,
+    val speedScale: Float,
+    val baseHearts: Int,
+    val startShield: Boolean,
+    val amberMultiplier: Float,
+    val scoreMultiplier: Float,
+    val bossHpMult: Float,
+    val accent: Color,
+) {
+    NORMAL(
+        id = "normal",
+        label = "NORMAL",
+        subtitle = "3 vidas • ritmo equilibrado",
+        baseSpeed = 430f,
+        speedScale = 1.0f,
+        baseHearts = 3,
+        startShield = false,
+        amberMultiplier = 1.0f,
+        scoreMultiplier = 1.0f,
+        bossHpMult = 1.0f,
+        accent = Color(0xFF2CE58B),
+    ),
+    HARD(
+        id = "hard",
+        label = "DIFÍCIL",
+        subtitle = "2 vidas • +50% âmbar",
+        baseSpeed = 500f,
+        speedScale = 1.16f,
+        baseHearts = 2,
+        startShield = false,
+        amberMultiplier = 1.5f,
+        scoreMultiplier = 1.4f,
+        bossHpMult = 1.3f,
+        accent = Color(0xFFFFB830),
+    ),
+    CHAOS(
+        id = "chaos",
+        label = "CAOS",
+        subtitle = "1 vida + escudo • +120% âmbar",
+        baseSpeed = 565f,
+        speedScale = 1.3f,
+        baseHearts = 1,
+        startShield = true,
+        amberMultiplier = 2.2f,
+        scoreMultiplier = 2.0f,
+        bossHpMult = 1.65f,
+        accent = Color(0xFFFF4663),
+    ),
+}
+
+enum class Biome(
+    val label: String,
+    val skyTop: Color,
+    val skyMid: Color,
+    val skyBottom: Color,
+    val sunColor: Color,
+    val farMountain: Color,
+    val nearMountain: Color,
+    val groundTop: Color,
+    val groundBody: Color,
+    val groundAccent: Color,
+    val isDark: Boolean = true,
+) {
+    DESERT(
+        label = "DESERTO SOLAR",
+        skyTop = Color(0xFF2C1949),
+        skyMid = Color(0xFFB34C3E),
+        skyBottom = Color(0xFFFBB15D),
+        sunColor = Color(0xFFFFE58A),
+        farMountain = Color(0xFF7B3544),
+        nearMountain = Color(0xFF56232F),
+        groundTop = Color(0xFFE69145),
+        groundBody = Color(0xFF5F2B1D),
+        groundAccent = Color(0xFFFFCE73),
+        isDark = true,
+    ),
+    JUNGLE(
+        label = "SELVA JURÁSSICA",
+        skyTop = Color(0xFF0E2C36),
+        skyMid = Color(0xFF1A5E58),
+        skyBottom = Color(0xFF75C680),
+        sunColor = Color(0xFFE6FF9C),
+        farMountain = Color(0xFF124540),
+        nearMountain = Color(0xFF0C2E2B),
+        groundTop = Color(0xFF39A96B),
+        groundBody = Color(0xFF1B3B2B),
+        groundAccent = Color(0xFF8CFF9E),
+        isDark = true,
+    ),
+    VOLCANO(
+        label = "CALDERA OBSIDIANA",
+        skyTop = Color(0xFF1E0B16),
+        skyMid = Color(0xFF631724),
+        skyBottom = Color(0xFFDC4F23),
+        sunColor = Color(0xFFFFA040),
+        farMountain = Color(0xFF3B111A),
+        nearMountain = Color(0xFF240B12),
+        groundTop = Color(0xFF4C232A),
+        groundBody = Color(0xFF1B0C10),
+        groundAccent = Color(0xFFFF6E30),
+        isDark = true,
+    ),
+    GLACIER(
+        label = "ERA GLACIAL",
+        skyTop = Color(0xFF102042),
+        skyMid = Color(0xFF1F4E7E),
+        skyBottom = Color(0xFF84E0F5),
+        sunColor = Color(0xFFE5FCFF),
+        farMountain = Color(0xFF1D3F69),
+        nearMountain = Color(0xFF142A48),
+        groundTop = Color(0xFFA2ECFF),
+        groundBody = Color(0xFF24476B),
+        groundAccent = Color(0xFFFFFFFF),
+        isDark = true,
+    ),
+    COSMIC(
+        label = "ABISMO CÓSMICO",
+        skyTop = Color(0xFF0D0820),
+        skyMid = Color(0xFF2B1659),
+        skyBottom = Color(0xFF6C2E94),
+        sunColor = Color(0xFFFFD35C),
+        farMountain = Color(0xFF1F0E40),
+        nearMountain = Color(0xFF130829),
+        groundTop = Color(0xFF5D3AA3),
+        groundBody = Color(0xFF1A0D33),
+        groundAccent = Color(0xFF2CE6FF),
+        isDark = true,
+    ),
+}
+
+enum class CardRarity(
+    val label: String,
+    val accent: Color,
+    val bgTop: Color,
+    val bgBottom: Color,
+    val weight: Int,
+) {
+    COMMON(
+        label = "COMUM",
+        accent = Color(0xFF5FE89D),
+        bgTop = Color(0xFF1D3F35),
+        bgBottom = Color(0xFF152923),
+        weight = 52,
+    ),
+    RARE(
+        label = "RARA",
+        accent = Color(0xFF45D8FF),
+        bgTop = Color(0xFF163A55),
+        bgBottom = Color(0xFF112335),
+        weight = 30,
+    ),
+    EPIC(
+        label = "ÉPICA",
+        accent = Color(0xFFC27BFF),
+        bgTop = Color(0xFF39205B),
+        bgBottom = Color(0xFF221338),
+        weight = 13,
+    ),
+    LEGENDARY(
+        label = "LENDÁRIA",
+        accent = Color(0xFFFFC93C),
+        bgTop = Color(0xFF553A0E),
+        bgBottom = Color(0xFF2D1D08),
+        weight = 5,
+    ),
+}
+
+enum class CardId {
+    DOUBLE_JUMP_PLUS,
+    WIND_BOOTS,
+    AMBER_MAGNET,
+    GOLDEN_AMBER,
+    THICK_HIDE,
+    AGILE_DUCK,
+    OBSIDIAN_SHIELD,
+    METEOR_WAVE,
+    DASH_BLADE,
+    EXPLOSIVE_PARRY,
+    ETERNAL_FURY,
+    FIRE_TRAIL,
+    ANCESTRAL_COMET,
+    GHOST_BODY,
+    SEISMIC_BOUNCE,
+    SABER_NOVA,
+    PHOENIX_REVIVE,
+    REX_SOVEREIGNTY,
+    // 14 New Cards!
+    LUMBERJACK_DASH,
+    SHELTER_BUNKER,
+    QUAKE_ABSORBER,
+    BOUNCE_MASTERY,
+    TURBO_SLIDE,
+    DRAKO_BREATH,
+    METEOR_WARD,
+    BONE_TURRET,
+    STORM_PARRY,
+    ECHO_CLONE,
+    TAR_RUNNER,
+    GREED_ECLIPSE,
+    IRON_SCALES,
+    CATACLYSM_NOVA,
+}
+
+data class CardDef(
+    val id: CardId,
+    val title: String,
+    val tag: String,
+    val description: String,
+    val statText: String,
+    val rarity: CardRarity,
+    val maxStacks: Int = 5,
+)
+
+enum class DinoSkinId {
+    REXI,
+    DRAKOBLOXXER,
+    VELOCE,
+    BRACHI,
+    ASTRO,
+    TRICERA_STEEL,
+    STEGO_SOLAR,
+    SPINO_THUNDER,
+}
+
+data class DinoSkin(
+    val id: DinoSkinId,
+    val name: String,
+    val title: String,
+    val perkLabel: String,
+    val cost: Int,
+    val primary: Color,
+    val secondary: Color,
+    val belly: Color,
+    val accent: Color,
+    val starterCard: CardId? = null,
+    val bonusStarterCard: CardId? = null,
+    val amberBonus: Float = 0f,
+    val dashBonus: Float = 0f,
+    val extraHeart: Int = 0,
+    val isBlockyDrako: Boolean = false,
+    val hasHorns: Boolean = false,
+    val hasSail: Boolean = false,
+    val hasPlates: Boolean = false,
+)
+
+enum class UpgradeId {
+    VITALITY,
+    DASH_ENGINE,
+    MAGNET_CORE,
+    AMBER_FORTUNE,
+    FURY_IGNITION,
+}
+
+data class LabUpgrade(
+    val id: UpgradeId,
+    val title: String,
+    val description: String,
+    val maxLevel: Int,
+    val baseCost: Int,
+    val costStep: Int,
+    val bonusPerLevel: String,
+)
+
+enum class MissionMetric {
+    DUCK_DODGE,
+    NEAR_MISS,
+    PARRY_ORB,
+    BOSS_KILL,
+    COMBO_REACH,
+    AMBER_COLLECT,
+    SLAM_BREAK,
+    DISTANCE_RUN,
+}
+
+data class MissionDef(
+    val id: String,
+    val title: String,
+    val metric: MissionMetric,
+    val target: Int,
+    val rewardAmber: Int,
+)
+
+data class PlayerSaveData(
+    val amber: Int = 0,
+    val bestScore: Int = 0,
+    val bestScoreNormal: Int = 0,
+    val bestScoreHard: Int = 0,
+    val bestScoreChaos: Int = 0,
+    val maxDistance: Int = 0,
+    val totalBossesDefeated: Int = 0,
+    val totalRuns: Int = 0,
+    val unlockedSkins: Set<DinoSkinId> = setOf(DinoSkinId.REXI),
+    val selectedSkin: DinoSkinId = DinoSkinId.REXI,
+    val upgradeLevels: Map<UpgradeId, Int> = emptyMap(),
+    val discoveredCards: Set<CardId> = setOf(CardId.DOUBLE_JUMP_PLUS, CardId.WIND_BOOTS, CardId.AMBER_MAGNET),
+    val missionProgress: Map<String, Int> = emptyMap(),
+    val claimedMissions: Set<String> = emptySet(),
+    val soundEnabled: Boolean = true,
+    val hapticsEnabled: Boolean = true,
+    val tutorialCompleted: Boolean = false,
+)
+
+enum class WorldEventType(
+    val title: String,
+    val instruction: String,
+    val durationSec: Float,
+) {
+    NONE("", "", 0f),
+    EARTHQUAKE(
+        title = "TERREMOTO!",
+        instruction = "Pule rachaduras ou abaixe no ABRIGO!",
+        durationSec = 10.5f,
+    ),
+    SANDSTORM_ROCKS(
+        title = "TEMPESTADE DE PEDRAS!",
+        instruction = "Entre no ABRIGO e segure ↓ para se proteger!",
+        durationSec = 10.5f,
+    ),
+    FOSSIL_STAMPEDE(
+        title = "ESTOURO DA MANADA!",
+        instruction = "Pule as ondas e quebre a muralha de árvores!",
+        durationSec = 10.0f,
+    ),
+    GALE_STORM(
+        title = "VENTANIA JURÁSSICA!",
+        instruction = "Agache para ganhar turbo contra o vento!",
+        durationSec = 9.5f,
+    ),
+    INK_ECLIPSE(
+        title = "ECLIPSE DE ÂMBAR!",
+        instruction = "2x Âmbar • Quebre florestas e totens!",
+        durationSec = 10.0f,
+    ),
+}
+
+enum class TutorialStep(
+    val badge: String,
+    val title: String,
+    val hint: String,
+) {
+    NONE("", "", ""),
+    JUMP("PASSO 1/4", "TOQUE OU ↑", "Pule sobre o cacto!"),
+    DUCK("PASSO 2/4", "↓ E SEGURE", "Fique agachado até passar o tronco!"),
+    DASH("PASSO 3/4", "2x TOQUE OU →", "Quebre a muralha de árvores com DASH!"),
+    SHELTER("PASSO 4/4", "ABRIGO + ↓", "Segure ↓ sob a pedra na tempestade!"),
+    DONE("PRONTO!", "BOA CAÇADA!", "+25 Âmbar de bônus!"),
+}
+
+enum class BossType(
+    val displayName: String,
+    val subtitle: String,
+    val primaryColor: Color,
+    val accentColor: Color,
+    val baseHp: Float,
+) {
+    REXO(
+        displayName = "REXO MECÂNICO",
+        subtitle = "Tirano de Magma",
+        primaryColor = Color(0xFF4B3749),
+        accentColor = Color(0xFFFF6D2B),
+        baseHp = 140f,
+    ),
+    DRAKOBLOXXER(
+        displayName = "DRAKOBLOXXER",
+        subtitle = "Fera de Blocos Carmesim",
+        primaryColor = Color(0xFF28191D),
+        accentColor = Color(0xFFFF3D5E),
+        baseHp = 185f,
+    ),
+    PTERO_STORM(
+        displayName = "PTERO-TORMENTA",
+        subtitle = "Rei dos Relâmpagos",
+        primaryColor = Color(0xFF1E5D6D),
+        accentColor = Color(0xFF39F0FF),
+        baseHp = 165f,
+    ),
+    TRICERA_BLITZ(
+        displayName = "TRICERA-BLITZ",
+        subtitle = "Colosso de Obsidiana",
+        primaryColor = Color(0xFF3B223B),
+        accentColor = Color(0xFFFF4663),
+        baseHp = 210f,
+    ),
+    VELOCI_NINJA(
+        displayName = "VELOCI-NINJA",
+        subtitle = "Lâmina Esmeralda",
+        primaryColor = Color(0xFF1A473B),
+        accentColor = Color(0xFF2CE58B),
+        baseHp = 175f,
+    ),
+    MAMMOTH_COLOSSUS(
+        displayName = "MAMUTE-COLOSSO",
+        subtitle = "Titã da Nevasca",
+        primaryColor = Color(0xFF334A6B),
+        accentColor = Color(0xFFA2ECFF),
+        baseHp = 235f,
+    ),
+    MECHA_ASTEROID(
+        displayName = "MECHA-ASTEROIDE",
+        subtitle = "Núcleo Solar",
+        primaryColor = Color(0xFF291A52),
+        accentColor = Color(0xFFFFC93C),
+        baseHp = 260f,
+    ),
+}
+
+enum class ObstacleKind {
+    CACTUS_SMALL,
+    CACTUS_TALL,
+    CRACKED_ROCK,    // Smashable by Dash or Slam!
+    TREE_TRUNK,      // Massive unjumpable wall of giant ancient trees — MUST smash with DASH!
+    FALLING_LOG,     // Suspended low branch — DUCK under!
+    SPIKE_ARCH,      // Long low barrier — HOLD DUCK underneath!
+    SHELTER_ARCH,    // Safe stone shelter — HOLD DUCK inside during Sandstorm/Earthquake!
+    TAR_PIT,         // Bubbling tar patch — jump over or dash across!
+    BOUNCY_MUSHROOM, // Launches Dino high into amber sky & restores air jump!
+    LOW_PTERO,       // Duck under!
+    HIGH_PTERO,      // Stay low or jump carefully
+    LASER_GATE,      // High glowing beam — must duck!
+    SHOCK_WAVE,      // Low ground wave — jump over!
+    STORM_ROCK,      // Horizontal rock gust during Tempestade de Pedras — duck in SHELTER_ARCH!
+    GROUND_CRACK,    // Earthquake fissure — jump over!
+}
+
+data class Obstacle(
+    val id: Long,
+    val kind: ObstacleKind,
+    var x: Float,
+    var y: Float, // Bottom-relative offset from ground (0 = on ground)
+    val width: Float,
+    val height: Float,
+    val destructible: Boolean = false,
+    var passed: Boolean = false,
+    var nearMissed: Boolean = false,
+    var telegraphTimer: Float = 0f,
+    var animOffset: Float = 0f,
+    var dead: Boolean = false,
+)
+
+enum class ProjectileKind {
+    BOSS_ORB_PARRY, // Glowing cyan/gold orb — Dash or Slam or Hit while Fury to reflect!
+    BOSS_FIREBALL,  // Dodge it (jump)
+    PLAYER_BOLT,    // Reflected orb or card bolt flying toward boss!
+    PLAYER_COMET,   // Homing comet from Ancestral Comet card
+    FIRE_EMBER,     // From Fire Trail card
+}
+
+data class Projectile(
+    val id: Long,
+    val kind: ProjectileKind,
+    var x: Float,
+    var y: Float, // height above ground
+    var vx: Float,
+    var vy: Float,
+    val radius: Float,
+    val damage: Float = 0f,
+    var dead: Boolean = false,
+    var life: Float = 5f,
+)
+
+enum class PickupKind {
+    AMBER,
+    BIG_AMBER,
+    HEART,
+}
+
+data class Pickup(
+    val id: Long,
+    val kind: PickupKind,
+    var x: Float,
+    var y: Float, // height above ground
+    val value: Int,
+    var collected: Boolean = false,
+    var bobPhase: Float = 0f,
+)
+
+data class Particle(
+    var x: Float,
+    var y: Float, // world y above ground
+    var vx: Float,
+    var vy: Float,
+    var size: Float,
+    var color: Color,
+    var life: Float,
+    var maxLife: Float,
+    var gravity: Float = 900f,
+)
+
+data class FloatingText(
+    var x: Float,
+    var y: Float,
+    var vy: Float,
+    val text: String,
+    val color: Color,
+    var life: Float,
+    var maxLife: Float,
+    val scale: Float = 1f,
+)
+
+data class Afterimage(
+    val x: Float,
+    val y: Float,
+    val ducking: Boolean,
+    val alpha: Float,
+    val color: Color,
+)
+
+data class Shockwave(
+    var x: Float,
+    var y: Float,
+    var radius: Float,
+    var maxRadius: Float,
+    val color: Color,
+    var life: Float,
+    var maxLife: Float,
+)
+
+data class BossState(
+    val type: BossType,
+    val level: Int,
+    var hp: Float,
+    val maxHp: Float,
+    var x: Float, // normalized horizontal target position (0..1)
+    var y: Float, // offset above ground
+    var attackCooldown: Float = 1.6f,
+    var telegraphTimer: Float = 0f,
+    var pendingAttack: BossAttack = BossAttack.NONE,
+    var phaseTwo: Boolean = false,
+    var hitFlash: Float = 0f,
+    var staggerTimer: Float = 0f,
+    var entryProgress: Float = 0f,
+    var animTime: Float = 0f,
+    var attackIndex: Int = 0,
+)
+
+enum class BossAttack {
+    NONE,
+    FIREBALL_LOW,
+    BEAM_HIGH,
+    PARRY_ORB,
+    SHOCKWAVE_SLAM,
+    STAMPEDE_CHARGE,
+    DOUBLE_BARRAGE,
+}
+
+data class GameHudState(
+    val phase: GamePhase = GamePhase.IDLE,
+    val difficulty: Difficulty = Difficulty.NORMAL,
+    val biome: Biome = Biome.DESERT,
+    val score: Int = 0,
+    val distanceMeters: Int = 0,
+    val amberEarned: Int = 0,
+    val combo: Int = 0,
+    val maxCombo: Int = 0,
+    val hearts: Int = 3,
+    val maxHearts: Int = 3,
+    val shieldReady: Boolean = false,
+    val shieldRechargeProgress: Float = 0f,
+    val furyProgress: Float = 0f, // 0..1
+    val isOverdrive: Boolean = false,
+    val dashCooldownProgress: Float = 1f, // 1 = ready
+    val dashCooldownSeconds: Float = 0f,
+    val dashCharges: Int = 0,
+    val superNovaReady: Boolean = false,
+    val phoenixAvailable: Boolean = false,
+    val ghostReady: Boolean = false,
+    val bossesDefeated: Int = 0,
+    val bossProgress: Float = 0f, // 0..1 until next boss
+    val bossActive: Boolean = false,
+    val bossName: String = "",
+    val bossSubtitle: String = "",
+    val bossHpFraction: Float = 0f,
+    val bossPhaseTwo: Boolean = false,
+    val bossStaggered: Boolean = false,
+    val bossWarningBanner: Boolean = false,
+    val bossDefeatedBanner: Boolean = false,
+    val speedKmh: Int = 30,
+    val dangerLevel: Int = 1,
+    val activeCards: Map<CardId, Int> = emptyMap(),
+    val draftOptions: List<CardDef> = emptyList(),
+    val isNewRecord: Boolean = false,
+    val runDucks: Int = 0,
+    val runNearMisses: Int = 0,
+    val runParries: Int = 0,
+    val runSlamBreaks: Int = 0,
+    val completedMissionsThisRun: List<MissionDef> = emptyList(),
+    val activeEvent: WorldEventType = WorldEventType.NONE,
+    val eventTimeRemaining: Float = 0f,
+    val eventDuration: Float = 1f,
+    val isSheltered: Boolean = false,
+    val tutorialStep: TutorialStep = TutorialStep.NONE,
+    val activeCardsCount: Int = 0,
+    val frameTick: Long = 0L, // bumps to redraw Canvas smoothly
+)
