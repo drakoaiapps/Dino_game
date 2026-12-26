@@ -3,6 +3,7 @@ package com.example.ui
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -18,6 +19,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
@@ -28,6 +30,7 @@ import androidx.compose.material.icons.filled.Construction
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Save
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material.icons.filled.Vibration
@@ -45,6 +48,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
@@ -67,6 +71,7 @@ import com.example.R
 import com.example.game.AppScreen
 import com.example.game.Difficulty
 import com.example.game.GameCatalog
+import com.example.game.GameMode
 import com.example.game.PlayerSaveData
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.CardBorder
@@ -84,19 +89,26 @@ import com.example.ui.theme.SolarOrange
 fun HomeScreen(
     saveData: PlayerSaveData,
     selectedDifficulty: Difficulty,
+    selectedMode: GameMode = GameMode.CHAOS,
     onSelectDifficulty: (Difficulty) -> Unit,
+    onSelectMode: (GameMode) -> Unit = {},
     onPlay: () -> Unit,
     onPlayClassic: () -> Unit = {},
     onNavigate: (AppScreen) -> Unit,
     onToggleSound: () -> Unit,
     onToggleHaptics: () -> Unit,
     onStartTutorial: () -> Unit = {},
+    onExportSaveCode: () -> String = { "" },
+    onImportSaveCode: (String) -> Boolean = { false },
+    onExportSaveJson: () -> String = { "" },
+    onImportSaveJson: (String) -> Boolean = { false },
 ) {
     val claimableMissions = GameCatalog.missions.count { m ->
         (saveData.missionProgress[m.id] ?: 0) >= m.target && m.id !in saveData.claimedMissions
     }
     val previewPainter = if (LocalInspectionMode.current) painterResource(R.drawable.img_dino_hero) else null
     var quoteIdx by remember { mutableIntStateOf(0) }
+    var showBackupDialog by remember { mutableStateOf(false) }
     val shellyQuote = GameCatalog.shellyLobbyQuotes[quoteIdx % GameCatalog.shellyLobbyQuotes.size]
     val endingReady = saveData.canTriggerShellyEnding() && !saveData.storyEndingSeen
     val digReadyNow = saveData.digUnlocked && System.currentTimeMillis() >= saveData.nextDigAvailableMs
@@ -271,7 +283,7 @@ fun HomeScreen(
                                 text = when {
                                     endingReady -> "Toque para ver a história e ganhar +1 Moeda!"
                                     saveData.digUnlocked -> "Fósseis ${saveData.collectedFossils.size}/${GameCatalog.fossils.size} • Moedas: ${saveData.fossilCoins}"
-                                    else -> "Dinos ${saveData.unlockedSkins.size}/${GameCatalog.skins.size} • Clássico ${saveData.classicMaxDistance}m/1m • Caos ${saveData.maxDistance}m/1m"
+                                    else -> "Dinos ${saveData.unlockedSkins.size}/${GameCatalog.skins.size} • Cláss. ${saveData.classicMaxDistance}/1M • Caos ${saveData.maxDistance}/1M"
                                 },
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                                 color = MutedSand,
@@ -290,14 +302,21 @@ fun HomeScreen(
                     .fillMaxHeight(),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                // Top Row: Stats + Tutorial Replay + Audio/Haptics toggles
+                // Top Row: Stats + Backup + Tutorial Replay + Audio/Haptics toggles
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    horizontalArrangement = Arrangement.spacedBy(4.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     StatChip(Icons.Filled.EmojiEvents, "${saveData.bestScore}", AmberGold, Modifier.weight(1f))
-                    StatChip(Icons.Rounded.LocalFireDepartment, "${saveData.totalBossesDefeated}", SolarOrange, Modifier.weight(0.75f))
+                    StatChip(Icons.Rounded.LocalFireDepartment, "${saveData.totalBossesDefeated}", SolarOrange, Modifier.weight(0.65f))
+                    IconButton(onClick = { showBackupDialog = true }, modifier = Modifier.testTag("backup_button")) {
+                        Icon(
+                            imageVector = Icons.Filled.Save,
+                            contentDescription = "Backup do Save",
+                            tint = AmberGold,
+                        )
+                    }
                     IconButton(onClick = onStartTutorial, modifier = Modifier.testTag("tutorial_button")) {
                         Icon(
                             imageVector = Icons.AutoMirrored.Filled.HelpOutline,
@@ -321,37 +340,45 @@ fun HomeScreen(
                     }
                 }
 
-                // Difficulty Pills
+                // 5-Mode Selector Row (CAOS / CLÁSSICO / OURO 60s / ARENA / INSTINTO)
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .horizontalScroll(rememberScrollState()),
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    Difficulty.entries.forEach { diff ->
-                        val selected = diff == selectedDifficulty
+                    GameMode.entries.forEach { m ->
+                        val active = m == selectedMode
+                        val bestText = when (m) {
+                            GameMode.CHAOS -> "Rec: ${saveData.bestScore}"
+                            GameMode.CLASSIC -> "${saveData.classicMaxDistance}m"
+                            GameMode.AMBER_RUSH -> "Rec: ${saveData.amberRushBest}Â"
+                            GameMode.BOSS_GAUNTLET -> "Rec: ${saveData.gauntletBestBosses} chefes"
+                            GameMode.ONE_HIT_DASH -> "Rec: ${saveData.instinctBestScore}"
+                        }
                         Surface(
                             modifier = Modifier
-                                .weight(1f)
                                 .clip(RoundedCornerShape(12.dp))
-                                .clickable { onSelectDifficulty(diff) }
-                                .testTag("diff_${diff.id}"),
+                                .clickable { onSelectMode(m) }
+                                .testTag("mode_${m.name.lowercase()}"),
                             shape = RoundedCornerShape(12.dp),
-                            color = if (selected) diff.accent else CardSlate,
-                            border = BorderStroke(1.5.dp, if (selected) diff.accent else CardBorder),
+                            color = if (active) m.accent else CardSlate,
+                            border = BorderStroke(if (active) 2.dp else 1.dp, if (active) m.accent else CardBorder),
                         ) {
                             Column(
-                                modifier = Modifier.padding(vertical = 8.dp, horizontal = 4.dp),
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 7.dp),
                                 horizontalAlignment = Alignment.CenterHorizontally,
                             ) {
                                 Text(
-                                    text = diff.label,
-                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
-                                    color = if (selected) ObsidianNight else CreamText,
+                                    text = m.shortLabel,
+                                    style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                                    color = if (active) ObsidianNight else CreamText,
                                     maxLines = 1,
                                 )
                                 Text(
-                                    text = "${diff.amberMultiplier}x Âmbar",
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                    color = if (selected) ObsidianNight.copy(alpha = 0.78f) else MutedSand,
+                                    text = bestText,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                                    color = if (active) ObsidianNight.copy(alpha = 0.8f) else MutedSand,
                                     maxLines = 1,
                                 )
                             }
@@ -359,61 +386,82 @@ fun HomeScreen(
                     }
                 }
 
-                // Primary Launch Buttons: Chaos/Difficulty + Classic Mode side-by-side
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) {
-                    Button(
-                        onClick = onPlay,
-                        modifier = Modifier
-                            .weight(1.35f)
-                            .height(56.dp)
-                            .testTag("play_button"),
-                        shape = RoundedCornerShape(16.dp),
-                        colors = ButtonDefaults.buttonColors(containerColor = SolarOrange, contentColor = ObsidianNight),
+                // Difficulty Pills (Chaos & Boss Arena) OR Mode Description Banner
+                if (selectedMode == GameMode.CHAOS || selectedMode == GameMode.BOSS_GAUNTLET) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(26.dp))
-                        Spacer(Modifier.width(4.dp))
-                        Text(
-                            text = stringResource(R.string.btn_play),
-                            style = MaterialTheme.typography.titleLarge.copy(
-                                fontWeight = FontWeight.Bold,
-                                letterSpacing = 1.sp,
-                            ),
-                            maxLines = 1,
-                        )
-                    }
-                    Surface(
-                        modifier = Modifier
-                            .weight(0.95f)
-                            .height(56.dp)
-                            .clip(RoundedCornerShape(16.dp))
-                            .clickable { onPlayClassic() }
-                            .testTag("play_classic_button"),
-                        shape = RoundedCornerShape(16.dp),
-                        color = CyanDash.copy(alpha = 0.20f),
-                        border = BorderStroke(2.dp, CyanDash),
-                    ) {
-                        Column(
-                            modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
-                            verticalArrangement = Arrangement.Center,
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                        ) {
-                            Text(
-                                text = "CLÁSSICO",
-                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
-                                color = CyanDash,
-                                maxLines = 1,
-                            )
-                            Text(
-                                text = "${saveData.classicMaxDistance}m • só pulo",
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                color = CreamText,
-                                maxLines = 1,
-                            )
+                        Difficulty.entries.forEach { diff ->
+                            val selected = diff == selectedDifficulty
+                            Surface(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .clickable { onSelectDifficulty(diff) }
+                                    .testTag("diff_${diff.id}"),
+                                shape = RoundedCornerShape(12.dp),
+                                color = if (selected) diff.accent else CardSlate,
+                                border = BorderStroke(1.5.dp, if (selected) diff.accent else CardBorder),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(vertical = 6.dp, horizontal = 4.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                ) {
+                                    Text(
+                                        text = diff.label,
+                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp),
+                                        color = if (selected) ObsidianNight else CreamText,
+                                        maxLines = 1,
+                                    )
+                                    Text(
+                                        text = "${diff.amberMultiplier}x Âmbar",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp),
+                                        color = if (selected) ObsidianNight.copy(alpha = 0.78f) else MutedSand,
+                                        maxLines = 1,
+                                    )
+                                }
+                            }
                         }
                     }
+                } else {
+                    Surface(
+                        color = selectedMode.accent.copy(alpha = 0.14f),
+                        border = BorderStroke(1.5.dp, selectedMode.accent.copy(alpha = 0.6f)),
+                        shape = RoundedCornerShape(12.dp),
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Text(
+                            text = "${selectedMode.label}: ${selectedMode.subtitle}",
+                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
+                            color = selectedMode.accent,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
+                        )
+                    }
+                }
+
+                // Primary Launch Button for the selected mode!
+                Button(
+                    onClick = { if (selectedMode == GameMode.CLASSIC) onPlayClassic() else onPlay() },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(54.dp)
+                        .testTag("play_button"),
+                    shape = RoundedCornerShape(16.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = selectedMode.accent, contentColor = ObsidianNight),
+                ) {
+                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(26.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(
+                        text = "JOGAR ${selectedMode.shortLabel}",
+                        style = MaterialTheme.typography.titleLarge.copy(
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 1.sp,
+                        ),
+                        maxLines = 1,
+                    )
                 }
 
                 // 2x2 Navigation Grid
@@ -465,6 +513,16 @@ fun HomeScreen(
                 }
             }
         }
+    }
+
+    if (showBackupDialog) {
+        BackupDialog(
+            onExportCode = onExportSaveCode,
+            onImportCode = onImportSaveCode,
+            onExportJson = onExportSaveJson,
+            onImportJson = onImportSaveJson,
+            onDismiss = { showBackupDialog = false },
+        )
     }
 }
 

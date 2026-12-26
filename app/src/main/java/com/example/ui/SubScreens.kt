@@ -64,18 +64,21 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.game.CardRarity
+import com.example.game.CharacterCatalog
+import com.example.game.CharacterSkinDef
 import com.example.game.DinoPreviewCanvas
 import com.example.game.DinoSkin
+import com.example.game.DinoSkinId
 import com.example.game.GameCatalog
 import com.example.game.LabUpgrade
 import com.example.game.MissionDef
 import com.example.game.PlayerSaveData
 import com.example.game.UpgradeId
-import com.example.game.VisualSkinDef
-import com.example.game.VisualSkinId
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CardSlate
@@ -83,6 +86,7 @@ import com.example.ui.theme.CreamText
 import com.example.ui.theme.CyanDash
 import com.example.ui.theme.DinoEmerald
 import com.example.ui.theme.DuskSurface
+import com.example.ui.theme.EpicViolet
 import com.example.ui.theme.LavaCrimson
 import com.example.ui.theme.MutedSand
 import com.example.ui.theme.ObsidianNight
@@ -440,14 +444,18 @@ fun ShopScreen(
 fun DinosScreen(
     saveData: PlayerSaveData,
     onUnlockOrSelect: (DinoSkin) -> Unit,
-    onUnlockOrSelectVisualSkin: (VisualSkinDef) -> Unit = {},
+    onUnlockOrSelectCharacterSkin: (DinoSkinId, CharacterSkinDef) -> Unit = { _, _ -> },
     onBack: () -> Unit,
 ) {
-    val activeVisual = GameCatalog.visualSkinMap[saveData.selectedVisualSkin]?.takeIf { it.id != VisualSkinId.ORIGINAL }
+    var skinsModalDino by remember { mutableStateOf<DinoSkin?>(null) }
+    var masteryModalDino by remember { mutableStateOf<DinoSkin?>(null) }
+    val totalSkinsOwned = remember(saveData.unlockedCharacterSkins) {
+        CharacterCatalog.allSkins.count { saveData.isCharacterSkinUnlocked(it.dinoId, it.id) }
+    }
 
     SubScreenScaffold(
-        title = "DINOS & SKINS",
-        subtitle = "${saveData.unlockedSkins.size}/${GameCatalog.skins.size} espécies • ${saveData.unlockedVisualSkins.size}/${GameCatalog.visualSkins.size} skins",
+        title = "DINOS, SKINS & MAESTRIA",
+        subtitle = "${saveData.unlockedSkins.size}/${GameCatalog.skins.size} dinos • $totalSkinsOwned/${CharacterCatalog.allSkins.size} skins • ${saveData.masteredDinos.size} mestres",
         amber = saveData.amber,
         onBack = onBack,
     ) {
@@ -456,80 +464,23 @@ fun DinosScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
-            // Horizontal Cosmetic Skins Bar (previewed live on ALL 13 dinosaurs!)
             item {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = if (saveData.storyEndingSeen) AmberGold.copy(alpha = 0.14f) else CardSlate,
+                    border = BorderStroke(1.dp, if (saveData.storyEndingSeen) AmberGold.copy(alpha = 0.65f) else EpicViolet.copy(alpha = 0.55f)),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
                     Text(
-                        text = "SKINS (USE EM QUALQUER DINO)",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp),
-                        color = AmberGold,
+                        text = if (saveData.storyEndingSeen) {
+                            "MAESTRIA LIBERADA! Complete as 6 missões difíceis de cada dino para desbloquear sua Versão Mestre com coroa dourada e poderes extras!"
+                        } else {
+                            "Cada dinossauro agora tem 5 SKINS próprias (Clássico P&B, Dandy's World, Arcade e Escavação). Termine o Final da Shelly para liberar as Maestrias!"
+                        },
+                        style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.5.sp),
+                        color = if (saveData.storyEndingSeen) AmberGold else CreamText.copy(alpha = 0.9f),
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
                     )
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    ) {
-                        GameCatalog.visualSkins.forEach { vs ->
-                            val owned = vs.id in saveData.unlockedVisualSkins
-                            val eq = vs.id == saveData.selectedVisualSkin
-                            val canBuy = !vs.digOnly && saveData.amber >= vs.cost
-                            Surface(
-                                modifier = Modifier
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .clickable(enabled = owned || canBuy) { onUnlockOrSelectVisualSkin(vs) }
-                                    .testTag("visual_skin_${vs.id.name.lowercase()}"),
-                                shape = RoundedCornerShape(14.dp),
-                                color = if (eq) vs.previewColor.copy(alpha = 0.24f) else CardSlate,
-                                border = BorderStroke(
-                                    width = if (eq) 2.5.dp else 1.dp,
-                                    color = if (eq) vs.previewColor else if (vs.digOnly && !owned) Color(0xFFB56BFF).copy(alpha = 0.55f) else CardBorder,
-                                ),
-                            ) {
-                                Row(
-                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                                ) {
-                                    Box(
-                                        modifier = Modifier
-                                            .size(20.dp)
-                                            .clip(CircleShape)
-                                            .background(vs.previewColor),
-                                        contentAlignment = Alignment.Center,
-                                    ) {
-                                        if (!owned) {
-                                            Icon(Icons.Filled.Lock, contentDescription = null, tint = ObsidianNight, modifier = Modifier.size(12.dp))
-                                        } else if (eq) {
-                                            Icon(Icons.Filled.Check, contentDescription = null, tint = ObsidianNight, modifier = Modifier.size(12.dp))
-                                        }
-                                    }
-                                    Column {
-                                        Text(
-                                            text = vs.name,
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = if (eq) CreamText else CreamText.copy(alpha = 0.85f),
-                                            maxLines = 1,
-                                        )
-                                        Text(
-                                            text = when {
-                                                eq -> "EQUIPADA"
-                                                owned -> "USAR"
-                                                vs.digOnly -> "ESCAVAÇÃO"
-                                                else -> "${vs.cost} Âmbar"
-                                            },
-                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
-                                            color = when {
-                                                eq -> DinoEmerald
-                                                vs.digOnly && !owned -> Color(0xFFC27BFF)
-                                                else -> AmberGold
-                                            },
-                                        )
-                                    }
-                                }
-                            }
-                        }
-                    }
                 }
             }
 
@@ -537,13 +488,24 @@ fun DinosScreen(
                 val unlocked = skin.id in saveData.unlockedSkins
                 val selected = skin.id == saveData.selectedSkin
                 val canAfford = saveData.amber >= skin.cost
+                val isMastered = skin.id in saveData.masteredDinos
+                val activeCharSkin = CharacterCatalog.resolveSkin(saveData, skin.id)
+                val dinoSkinsList = CharacterCatalog.skinsFor(skin.id)
+                val ownedSkinsCount = dinoSkinsList.count { saveData.isCharacterSkinUnlocked(skin.id, it.id) }
+                val masteryMissions = CharacterCatalog.masteryMissionsFor(skin.id)
+                val dinoProgress = saveData.masteryProgress[skin.id].orEmpty()
+                val completedMasteryCount = masteryMissions.count { (dinoProgress[it.metric] ?: 0) >= it.target }
 
                 Surface(
                     shape = RoundedCornerShape(22.dp),
                     color = CardSlate,
                     border = BorderStroke(
-                        width = if (selected) 2.5.dp else 1.5.dp,
-                        color = if (selected) (activeVisual?.previewColor ?: skin.primary) else CardBorder,
+                        width = if (isMastered || selected) 2.5.dp else 1.5.dp,
+                        color = when {
+                            isMastered -> AmberGold
+                            selected -> activeCharSkin?.previewColor ?: skin.primary
+                            else -> CardBorder
+                        },
                     ),
                 ) {
                     Row(
@@ -555,7 +517,8 @@ fun DinosScreen(
                     ) {
                         DinoPreviewCanvas(
                             skin = skin,
-                            visualSkin = activeVisual,
+                            charSkin = activeCharSkin,
+                            isMastered = isMastered,
                             modifier = Modifier
                                 .size(92.dp)
                                 .clip(RoundedCornerShape(16.dp))
@@ -564,9 +527,9 @@ fun DinosScreen(
                         Column(modifier = Modifier.weight(1f)) {
                             Row(
                                 verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
                             ) {
-                                Text(skin.name, style = MaterialTheme.typography.headlineMedium, color = CreamText)
+                                Text(skin.name, style = MaterialTheme.typography.headlineSmall, color = CreamText)
                                 Surface(
                                     color = skin.primary.copy(alpha = 0.2f),
                                     shape = RoundedCornerShape(6.dp),
@@ -578,40 +541,446 @@ fun DinosScreen(
                                         modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
                                     )
                                 }
+                                if (isMastered) {
+                                    Surface(color = AmberGold, shape = RoundedCornerShape(6.dp)) {
+                                        Text(
+                                            text = "MESTRE",
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                            color = ObsidianNight,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
                             }
-                            Text(skin.title, style = MaterialTheme.typography.labelSmall, color = skin.primary)
-                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = activeCharSkin?.let { "${skin.title} • Skin: ${it.name}" } ?: skin.title,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = activeCharSkin?.previewColor ?: skin.primary,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                            Spacer(Modifier.height(3.dp))
                             Text(
                                 skin.perkLabel,
-                                style = MaterialTheme.typography.bodyMedium,
+                                style = MaterialTheme.typography.bodyMedium.copy(fontSize = 12.sp),
                                 color = CreamText.copy(alpha = 0.85f),
                                 maxLines = 2,
                                 overflow = TextOverflow.Ellipsis,
                             )
                             Spacer(Modifier.height(8.dp))
-                            Button(
-                                onClick = { onUnlockOrSelect(skin) },
-                                enabled = unlocked || canAfford,
-                                shape = RoundedCornerShape(14.dp),
-                                colors = ButtonDefaults.buttonColors(
-                                    containerColor = if (selected) DinoEmerald else if (unlocked) CyanDash else AmberGold,
-                                    contentColor = ObsidianNight,
-                                ),
-                                modifier = Modifier.testTag("skin_${skin.id.name.lowercase()}"),
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .horizontalScroll(rememberScrollState()),
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalAlignment = Alignment.CenterVertically,
                             ) {
-                                when {
-                                    selected -> {
-                                        Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(18.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("EQUIPADO", style = MaterialTheme.typography.labelLarge)
+                                Button(
+                                    onClick = { onUnlockOrSelect(skin) },
+                                    enabled = unlocked || canAfford,
+                                    shape = RoundedCornerShape(12.dp),
+                                    colors = ButtonDefaults.buttonColors(
+                                        containerColor = if (selected) DinoEmerald else if (unlocked) CyanDash else AmberGold,
+                                        contentColor = ObsidianNight,
+                                    ),
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .testTag("skin_${skin.id.name.lowercase()}"),
+                                ) {
+                                    when {
+                                        selected -> {
+                                            Icon(Icons.Filled.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("EQUIPADO", style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp))
+                                        }
+                                        unlocked -> Text("EQUIPAR", style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp))
+                                        else -> {
+                                            Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(15.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("${skin.cost}", style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp))
+                                        }
                                     }
-                                    unlocked -> {
-                                        Text("EQUIPAR", style = MaterialTheme.typography.labelLarge)
+                                }
+
+                                Surface(
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { skinsModalDino = skin }
+                                        .testTag("open_skins_${skin.id.name.lowercase()}"),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = EpicViolet.copy(alpha = 0.22f),
+                                    border = BorderStroke(1.5.dp, EpicViolet),
+                                ) {
+                                    Box(
+                                        contentAlignment = Alignment.Center,
+                                        modifier = Modifier.padding(horizontal = 12.dp),
+                                    ) {
+                                        Text(
+                                            text = "SKINS ($ownedSkinsCount/${dinoSkinsList.size})",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp),
+                                            color = CreamText,
+                                            maxLines = 1,
+                                        )
                                     }
-                                    else -> {
-                                        Icon(Icons.Filled.Lock, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(4.dp))
-                                        Text("${skin.cost} Âmbar", style = MaterialTheme.typography.labelLarge)
+                                }
+
+                                Surface(
+                                    modifier = Modifier
+                                        .height(48.dp)
+                                        .clip(RoundedCornerShape(12.dp))
+                                        .clickable { masteryModalDino = skin }
+                                        .testTag("open_mastery_${skin.id.name.lowercase()}"),
+                                    shape = RoundedCornerShape(12.dp),
+                                    color = when {
+                                        isMastered -> AmberGold.copy(alpha = 0.28f)
+                                        saveData.storyEndingSeen -> SolarOrange.copy(alpha = 0.20f)
+                                        else -> ObsidianNight.copy(alpha = 0.5f)
+                                    },
+                                    border = BorderStroke(
+                                        1.5.dp,
+                                        when {
+                                            isMastered -> AmberGold
+                                            saveData.storyEndingSeen -> SolarOrange
+                                            else -> CardBorder
+                                        },
+                                    ),
+                                ) {
+                                    Row(
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        modifier = Modifier.padding(horizontal = 12.dp),
+                                        horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                    ) {
+                                        if (!saveData.storyEndingSeen) {
+                                            Icon(Icons.Filled.Lock, contentDescription = null, tint = MutedSand, modifier = Modifier.size(14.dp))
+                                        }
+                                        Text(
+                                            text = if (isMastered) "MESTRE 6/6"
+                                            else if (saveData.storyEndingSeen) "MAESTRIA ($completedMasteryCount/6)"
+                                            else "MAESTRIA",
+                                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp),
+                                            color = when {
+                                                isMastered -> AmberGold
+                                                saveData.storyEndingSeen -> CreamText
+                                                else -> MutedSand
+                                            },
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    skinsModalDino?.let { dino ->
+        CharacterSkinsModal(
+            dino = dino,
+            saveData = saveData,
+            onSelectOrBuy = { cs -> onUnlockOrSelectCharacterSkin(dino.id, cs) },
+            onDismiss = { skinsModalDino = null },
+        )
+    }
+
+    masteryModalDino?.let { dino ->
+        CharacterMasteryModal(
+            dino = dino,
+            saveData = saveData,
+            onDismiss = { masteryModalDino = null },
+        )
+    }
+}
+
+@Composable
+private fun CharacterSkinsModal(
+    dino: DinoSkin,
+    saveData: PlayerSaveData,
+    onSelectOrBuy: (CharacterSkinDef) -> Unit,
+    onDismiss: () -> Unit,
+) {
+    val skins = remember(dino.id) { CharacterCatalog.skinsFor(dino.id) }
+    val activeId = saveData.activeCharacterSkinId(dino.id)
+    val isMastered = dino.id in saveData.masteredDinos
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(ObsidianNight.copy(alpha = 0.78f))
+                .padding(horizontal = 20.dp, vertical = 14.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                color = DuskSurface,
+                border = BorderStroke(2.dp, EpicViolet),
+                shape = RoundedCornerShape(22.dp),
+                modifier = Modifier
+                    .fillMaxWidth(0.92f)
+                    .widthIn(max = 720.dp),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Column {
+                            Text("SKINS • ${dino.name.uppercase()}", style = MaterialTheme.typography.headlineSmall, color = CreamText)
+                            Text("Skins exclusivas deste personagem • Âmbar: ${saveData.amber}", style = MaterialTheme.typography.labelSmall, color = AmberGold)
+                        }
+                        Button(
+                            onClick = onDismiss,
+                            colors = ButtonDefaults.buttonColors(containerColor = CardSlate, contentColor = CreamText),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.height(48.dp),
+                        ) {
+                            Text("FECHAR", style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp))
+                        }
+                    }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        skins.forEach { cs ->
+                            val owned = saveData.isCharacterSkinUnlocked(dino.id, cs.id)
+                            val equipped = cs.id == activeId
+                            val canBuy = !cs.digOnly && saveData.amber >= cs.cost
+                            val overridePreview = if (cs.id.endsWith("_original")) null else cs
+                            val tagColor = when {
+                                cs.digOnly -> EpicViolet
+                                cs.themeTag.contains("DANDY") -> Color(0xFFFF7EB6)
+                                cs.isMonochromeClassic -> Color(0xFFE6E6E6)
+                                cs.themeTag == "ORIGINAL" -> dino.primary
+                                else -> CyanDash
+                            }
+                            Surface(
+                                color = CardSlate,
+                                border = BorderStroke(if (equipped) 2.5.dp else 1.5.dp, if (equipped) DinoEmerald else tagColor.copy(alpha = 0.55f)),
+                                shape = RoundedCornerShape(16.dp),
+                                modifier = Modifier.width(156.dp),
+                            ) {
+                                Column(
+                                    modifier = Modifier.padding(10.dp),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(5.dp),
+                                ) {
+                                    Surface(color = tagColor.copy(alpha = 0.22f), shape = RoundedCornerShape(6.dp)) {
+                                        Text(
+                                            text = cs.themeTag,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 8.5.sp, fontWeight = FontWeight.Bold),
+                                            color = tagColor,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                    DinoPreviewCanvas(
+                                        skin = dino,
+                                        charSkin = overridePreview,
+                                        isMastered = isMastered,
+                                        modifier = Modifier
+                                            .size(84.dp)
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .background(ObsidianNight.copy(alpha = 0.72f)),
+                                    )
+                                    Text(
+                                        text = cs.name,
+                                        style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
+                                        color = CreamText,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Text(
+                                        text = cs.subtitle,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                        color = MutedSand,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    Button(
+                                        onClick = { onSelectOrBuy(cs) },
+                                        enabled = owned || canBuy,
+                                        shape = RoundedCornerShape(10.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = when {
+                                                equipped -> DinoEmerald
+                                                owned -> CyanDash
+                                                cs.digOnly -> EpicViolet.copy(alpha = 0.4f)
+                                                else -> AmberGold
+                                            },
+                                            contentColor = ObsidianNight,
+                                            disabledContainerColor = ObsidianNight.copy(alpha = 0.6f),
+                                            disabledContentColor = if (cs.digOnly) EpicViolet else MutedSand,
+                                        ),
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .height(48.dp)
+                                            .testTag("char_skin_${cs.id}"),
+                                    ) {
+                                        Text(
+                                            text = when {
+                                                equipped -> "USANDO"
+                                                owned -> "EQUIPAR"
+                                                cs.digOnly -> "ESCAVAR"
+                                                else -> "${cs.cost} Â"
+                                            },
+                                            style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp),
+                                            maxLines = 1,
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun CharacterMasteryModal(
+    dino: DinoSkin,
+    saveData: PlayerSaveData,
+    onDismiss: () -> Unit,
+) {
+    val unlocked = saveData.storyEndingSeen
+    val isMastered = dino.id in saveData.masteredDinos
+    val missions = remember(dino.id) { CharacterCatalog.masteryMissionsFor(dino.id) }
+    val perk = remember(dino.id) { CharacterCatalog.masteredPerkFor(dino.id) }
+    val progress = saveData.masteryProgress[dino.id].orEmpty()
+
+    Dialog(
+        onDismissRequest = onDismiss,
+        properties = DialogProperties(usePlatformDefaultWidth = false),
+    ) {
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(ObsidianNight.copy(alpha = 0.80f))
+                .padding(horizontal = 20.dp, vertical = 12.dp),
+            contentAlignment = Alignment.Center,
+        ) {
+            Surface(
+                color = DuskSurface,
+                border = BorderStroke(2.dp, if (isMastered) AmberGold else SolarOrange),
+                shape = RoundedCornerShape(22.dp),
+                modifier = Modifier
+                    .fillMaxWidth(0.92f)
+                    .widthIn(max = 720.dp),
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            DinoPreviewCanvas(
+                                skin = dino,
+                                charSkin = CharacterCatalog.resolveSkin(saveData, dino.id),
+                                isMastered = true,
+                                modifier = Modifier
+                                    .size(56.dp)
+                                    .clip(RoundedCornerShape(12.dp))
+                                    .background(ObsidianNight.copy(alpha = 0.7f)),
+                            )
+                            Column {
+                                Text(
+                                    text = "MAESTRIA • ${dino.name.uppercase()}",
+                                    style = MaterialTheme.typography.headlineSmall,
+                                    color = AmberGold,
+                                )
+                                Text(
+                                    text = "${perk.title} — ${perk.description}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = if (isMastered) DinoEmerald else CreamText.copy(alpha = 0.88f),
+                                    maxLines = 2,
+                                )
+                            }
+                        }
+                        Button(
+                            onClick = onDismiss,
+                            colors = ButtonDefaults.buttonColors(containerColor = CardSlate, contentColor = CreamText),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.height(48.dp),
+                        ) {
+                            Text("FECHAR", style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp))
+                        }
+                    }
+
+                    if (!unlocked) {
+                        Surface(
+                            color = CardSlate,
+                            border = BorderStroke(1.5.dp, EpicViolet),
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.fillMaxWidth(),
+                        ) {
+                            Column(
+                                modifier = Modifier.padding(18.dp),
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                verticalArrangement = Arrangement.spacedBy(6.dp),
+                            ) {
+                                Icon(Icons.Filled.Lock, contentDescription = null, tint = EpicViolet, modifier = Modifier.size(34.dp))
+                                Text("MAESTRIAS BLOQUEADAS", style = MaterialTheme.typography.titleLarge, color = CreamText)
+                                Text(
+                                    "Complete o Final da Shelly (libere todos os 13 dinos + corra 1.000.000m no Clássico e no Caos) para desbloquear as 6 missões difíceis de cada personagem!",
+                                    style = MaterialTheme.typography.bodyMedium,
+                                    color = MutedSand,
+                                )
+                            }
+                        }
+                    } else {
+                        LazyColumn(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(210.dp),
+                            verticalArrangement = Arrangement.spacedBy(6.dp),
+                        ) {
+                            items(missions, key = { it.metric.name }) { m ->
+                                val cur = (progress[m.metric] ?: 0).coerceAtMost(m.target)
+                                val done = cur >= m.target
+                                Surface(
+                                    color = CardSlate,
+                                    border = BorderStroke(1.dp, if (done) DinoEmerald else CardBorder),
+                                    shape = RoundedCornerShape(12.dp),
+                                ) {
+                                    Column(modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+                                        Row(
+                                            modifier = Modifier.fillMaxWidth(),
+                                            horizontalArrangement = Arrangement.SpaceBetween,
+                                            verticalAlignment = Alignment.CenterVertically,
+                                        ) {
+                                            Text(m.title, style = MaterialTheme.typography.labelMedium, color = if (done) DinoEmerald else CreamText, modifier = Modifier.weight(1f))
+                                            Text(
+                                                text = if (done) "FEITO!" else "$cur / ${m.target}",
+                                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                                color = if (done) DinoEmerald else AmberGold,
+                                            )
+                                        }
+                                        Spacer(Modifier.height(4.dp))
+                                        LinearProgressIndicator(
+                                            progress = { cur.toFloat() / m.target.coerceAtLeast(1) },
+                                            modifier = Modifier
+                                                .fillMaxWidth()
+                                                .height(6.dp)
+                                                .clip(RoundedCornerShape(999.dp)),
+                                            color = if (done) DinoEmerald else AmberGold,
+                                            trackColor = ObsidianNight.copy(alpha = 0.6f),
+                                        )
                                     }
                                 }
                             }

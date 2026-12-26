@@ -65,6 +65,7 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.example.game.CharacterCatalog
 import com.example.game.DigReward
 import com.example.game.GameCatalog
 import com.example.game.PlayerSaveData
@@ -164,7 +165,7 @@ fun DigScreen(
         stage = DigStage.GRID
     }
 
-    val digSkinsOwned = GameCatalog.digOnlySkins.count { it.id in saveData.unlockedVisualSkins }
+    val digSkinsOwned = CharacterCatalog.digOnlySkins.count { saveData.isCharacterSkinUnlocked(it.dinoId, it.id) }
     val secretCardsOwned = GameCatalog.secretDigCards.count { it.id in saveData.discoveredCards }
     val fossilsOwned = saveData.collectedFossils.size
 
@@ -256,8 +257,8 @@ fun DigScreen(
                             Text(
                                 "Complete a pesquisa secreta da Shelly:\n" +
                                     "• Dinos: ${saveData.unlockedSkins.size}/${GameCatalog.skins.size}\n" +
-                                    "• Clássico: ${saveData.classicMaxDistance}m / 1m\n" +
-                                    "• Dificuldade: ${saveData.maxDistance}m / 1m",
+                                    "• Clássico: ${saveData.classicMaxDistance}m / 1.000.000m\n" +
+                                    "• Dificuldade: ${saveData.maxDistance}m / 1.000.000m",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MutedSand,
                                 textAlign = TextAlign.Center,
@@ -564,7 +565,7 @@ fun DigScreen(
                                             null -> "ESCAVAÇÃO CONCLUÍDA"
                                         }
                                         val detail = when (r) {
-                                            is DigReward.SkinFound -> "${r.skin.name}\nAgora disponível na tela DINOS!"
+                                            is DigReward.SkinFound -> "${r.skin.name} (${r.dinoName})\nAgora disponível em DINOS → SKINS!"
                                             is DigReward.SecretCardFound -> "${r.card.title}\n${r.card.statText}"
                                             is DigReward.FossilFound -> "${r.fossil.name} (+${r.bonusAmber} Âmbar)\n${r.fossil.description}"
                                             is DigReward.AmberTreasure -> "+${r.amount} Âmbar brilhante!"
@@ -617,7 +618,7 @@ fun DigScreen(
                         quote = if (saveData.digUnlocked) {
                             "Volte a cada 1 hora! Tem fósseis, skins exclusivas e cartas secretas do futuro!"
                         } else {
-                            "Libere todos os 13 dinos e corra 1m no Clássico e Dificuldade!"
+                            "Libere todos os 13 dinos e corra 1.000.000m no Clássico e Dificuldade!"
                         },
                         label = "SHELLY • MUSEU DO FUTURO",
                         avatarSize = 48.dp,
@@ -630,7 +631,7 @@ fun DigScreen(
                         horizontalArrangement = Arrangement.spacedBy(6.dp),
                     ) {
                         CollectionBadge("FÓSSEL", "$fossilsOwned/${GameCatalog.fossils.size}", AmberGold, Modifier.weight(1f))
-                        CollectionBadge("SKINS", "$digSkinsOwned/${GameCatalog.digOnlySkins.size}", EpicViolet, Modifier.weight(1f))
+                        CollectionBadge("SKINS", "$digSkinsOwned/${CharacterCatalog.digOnlySkins.size}", EpicViolet, Modifier.weight(1f))
                         CollectionBadge("CARTAS", "$secretCardsOwned/${GameCatalog.secretDigCards.size}", CyanDash, Modifier.weight(1f))
                     }
 

@@ -13,9 +13,12 @@ enum class AppScreen {
     STORY_ENDING,
 }
 
-enum class GameMode(val label: String) {
-    CHAOS("CAOS / DIFICULDADE"),
-    CLASSIC("CLÁSSICO"),
+enum class GameMode(val label: String, val shortLabel: String, val subtitle: String, val accent: Color) {
+    CHAOS("CAOS / DIFICULDADE", "CAOS", "Cartas, chefes e eventos", Color(0xFFFF7A2E)),
+    CLASSIC("CLÁSSICO", "CLÁSSICO", "Só pulo • vel. suave", Color(0xFF2CE6FF)),
+    AMBER_RUSH("CORRIDA DO OURO", "OURO 60s", "Chuva de Âmbar • sem chefe", Color(0xFFFFC93C)),
+    BOSS_GAUNTLET("ARENA DE CHEFES", "ARENA", "Chefes seguidos + 2 cartas", Color(0xFFFF4663)),
+    ONE_HIT_DASH("MODO INSTINTO", "INSTINTO", "1 vida • Dash 0.55s • 3x pts", Color(0xFFB56BFF)),
 }
 
 enum class GamePhase {
@@ -313,9 +316,11 @@ enum class VisualSkinId {
     GALAXY_FUTURE,
 }
 
-data class VisualSkinDef(
-    val id: VisualSkinId,
+data class CharacterSkinDef(
+    val id: String,
+    val dinoId: DinoSkinId,
     val name: String,
+    val themeTag: String,
     val subtitle: String,
     val cost: Int,
     val digOnly: Boolean,
@@ -325,6 +330,31 @@ data class VisualSkinDef(
     val accentOverride: Color?,
     val outlineOverride: Color? = null,
     val previewColor: Color,
+    val isMonochromeClassic: Boolean = false,
+)
+
+enum class MasteryMetric(val label: String) {
+    DISTANCE("Distância total (m)"),
+    BOSSES("Derrotar chefes"),
+    DUCKS("Esquivas agachado"),
+    PARRIES("Rebater orbes (Parry)"),
+    SMASH("Quebrar árvores/pedras"),
+    AMBER("Coletar Âmbar"),
+}
+
+data class MasteryMissionDef(
+    val metric: MasteryMetric,
+    val title: String,
+    val target: Int,
+)
+
+data class MasteredPerkDef(
+    val title: String,
+    val description: String,
+    val extraHearts: Int = 1,
+    val dashBonus: Float = 0.15f,
+    val amberBonus: Float = 0.25f,
+    val damageBonus: Float = 0.20f,
 )
 
 data class FossilDef(
@@ -346,7 +376,7 @@ data class StorySlide(
 sealed class DigReward {
     data class FossilFound(val fossil: FossilDef, val isDuplicate: Boolean, val bonusAmber: Int) : DigReward()
     data class SecretCardFound(val card: CardDef) : DigReward()
-    data class SkinFound(val skin: VisualSkinDef) : DigReward()
+    data class SkinFound(val skin: CharacterSkinDef, val dinoName: String) : DigReward()
     data class AmberTreasure(val amount: Int) : DigReward()
 }
 
@@ -395,13 +425,23 @@ data class PlayerSaveData(
     val bestScoreChaos: Int = 0,
     val classicBestScore: Int = 0,
     val classicMaxDistance: Int = 0,
+    val amberRushBest: Int = 0,
+    val gauntletBestBosses: Int = 0,
+    val instinctBestScore: Int = 0,
     val maxDistance: Int = 0,
     val totalBossesDefeated: Int = 0,
     val totalRuns: Int = 0,
     val unlockedSkins: Set<DinoSkinId> = setOf(DinoSkinId.REXI),
     val selectedSkin: DinoSkinId = DinoSkinId.REXI,
+    // Legacy shared skins kept strictly for smooth migration of older saves
     val unlockedVisualSkins: Set<VisualSkinId> = setOf(VisualSkinId.ORIGINAL),
     val selectedVisualSkin: VisualSkinId = VisualSkinId.ORIGINAL,
+    // Per-character skins (each dinosaur owns its own unique skins!)
+    val unlockedCharacterSkins: Map<DinoSkinId, Set<String>> = emptyMap(),
+    val selectedCharacterSkin: Map<DinoSkinId, String> = emptyMap(),
+    // Character Mastery (unlocked after completing Shelly's future ending!)
+    val masteryProgress: Map<DinoSkinId, Map<MasteryMetric, Int>> = emptyMap(),
+    val masteredDinos: Set<DinoSkinId> = emptySet(),
     val upgradeLevels: Map<UpgradeId, Int> = emptyMap(),
     val discoveredCards: Set<CardId> = setOf(CardId.DOUBLE_JUMP_PLUS, CardId.WIND_BOOTS, CardId.AMBER_MAGNET),
     val missionProgress: Map<String, Int> = emptyMap(),
@@ -419,7 +459,13 @@ data class PlayerSaveData(
 ) {
     fun allDinosUnlocked(): Boolean = GameCatalog.skins.all { it.id in unlockedSkins }
     fun canTriggerShellyEnding(): Boolean =
-        allDinosUnlocked() && classicMaxDistance >= 1 && maxDistance >= 1
+        allDinosUnlocked() && classicMaxDistance >= GameCatalog.ENDING_TARGET_METERS && maxDistance >= GameCatalog.ENDING_TARGET_METERS
+    fun isCharacterSkinUnlocked(dinoId: DinoSkinId, skinId: String): Boolean {
+        if (skinId.endsWith("_original")) return true
+        return skinId in (unlockedCharacterSkins[dinoId] ?: emptySet())
+    }
+    fun activeCharacterSkinId(dinoId: DinoSkinId): String =
+        selectedCharacterSkin[dinoId] ?: "${dinoId.name.lowercase()}_original"
 }
 
 enum class WorldEventType(
@@ -713,5 +759,8 @@ data class GameHudState(
     val isSheltered: Boolean = false,
     val tutorialStep: TutorialStep = TutorialStep.NONE,
     val activeCardsCount: Int = 0,
+    val modeTimeRemainingSec: Float = 0f,
+    val isMasteredRun: Boolean = false,
+    val newlyMasteredDinoName: String? = null,
     val frameTick: Long = 0L,
 )

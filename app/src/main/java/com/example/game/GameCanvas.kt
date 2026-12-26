@@ -59,6 +59,15 @@ fun GameCanvas(
         }
     }
 
+    val scratchPath = remember { Path() }
+    val skyBrushCache = remember {
+        object {
+            var biome: Biome? = null
+            var height: Float = -1f
+            var brush: Brush? = null
+        }
+    }
+
     Canvas(modifier = modifier.fillMaxSize()) {
         if (frameTick < 0L) return@Canvas
 
@@ -71,16 +80,23 @@ fun GameCanvas(
         val shakeX = if (engine.shakeIntensity > 0.2f) (sin(engine.runAnimTime * 91f) * engine.shakeIntensity) else 0f
         val shakeY = if (engine.shakeIntensity > 0.2f) (cos(engine.runAnimTime * 77f) * engine.shakeIntensity * 0.7f) else 0f
 
+        val skyBrush = if (skyBrushCache.biome == biome && skyBrushCache.height == h && skyBrushCache.brush != null) {
+            skyBrushCache.brush!!
+        } else {
+            Brush.verticalGradient(
+                0f to biome.skyTop,
+                0.55f to biome.skyMid,
+                1f to biome.skyBottom,
+            ).also {
+                skyBrushCache.biome = biome
+                skyBrushCache.height = h
+                skyBrushCache.brush = it
+            }
+        }
+
         withTransform({ translate(shakeX, shakeY) }) {
-            // 1. Rich Prehistoric Sky Gradient
-            drawRect(
-                brush = Brush.verticalGradient(
-                    0f to biome.skyTop,
-                    0.55f to biome.skyMid,
-                    1f to biome.skyBottom,
-                ),
-                size = size,
-            )
+            // 1. Rich Prehistoric Sky Gradient (cached)
+            drawRect(brush = skyBrush, size = size)
 
             // 2. Twinkling Sky Stars
             for (i in 0 until 28) {
@@ -121,8 +137,8 @@ fun GameCanvas(
             }
 
             // 5. Parallax Prehistoric Mountains
-            drawMountainLayer(w, groundPxY, scroll * 0.16f, biome.farMountain, h * 0.28f, w * 0.18f)
-            drawMountainLayer(w, groundPxY, scroll * 0.34f, biome.nearMountain, h * 0.16f, w * 0.13f)
+            drawMountainLayer(scratchPath, w, groundPxY, scroll * 0.16f, biome.farMountain, h * 0.28f, w * 0.18f)
+            drawMountainLayer(scratchPath, w, groundPxY, scroll * 0.34f, biome.nearMountain, h * 0.16f, w * 0.13f)
 
             // 6. Ground Plane
             drawRect(biome.groundBody, Offset(-20f, groundPxY), Size(w + 40f, h - groundPxY + 40f))
@@ -162,7 +178,9 @@ fun GameCanvas(
             }
 
             // 8. Shockwaves
-            engine.shockwaves.toList().forEach { sw ->
+            val swList = engine.shockwaves
+            for (i in 0 until swList.size) {
+                val sw = swList.getOrNull(i) ?: continue
                 val alpha = (sw.life / sw.maxLife).coerceIn(0f, 1f)
                 drawCircle(
                     color = sw.color.copy(alpha = alpha * 0.9f),
@@ -173,13 +191,15 @@ fun GameCanvas(
             }
 
             // 9. Dash Afterimages
-            engine.afterimages.toList().forEach { ai ->
+            val aiList = engine.afterimages
+            for (i in 0 until aiList.size) {
+                val ai = aiList.getOrNull(i) ?: continue
                 drawDinoSprite(
                     x = ai.x * scale,
                     groundY = groundPxY - ai.y * scale,
                     scale = scale,
                     skin = engine.skin,
-                    visualSkin = engine.visualSkin,
+                    charSkin = engine.characterSkin,
                     animTime = engine.runAnimTime,
                     ducking = ai.ducking,
                     airborne = ai.y > 4f,
@@ -191,39 +211,44 @@ fun GameCanvas(
                     overdrive = false,
                     shield = false,
                     crown = false,
+                    isMastered = false,
                 )
             }
 
-            // 10. Ground-layer obstacles first
-            val obsSnapshot = engine.obstacles.toList()
-            obsSnapshot.filter {
-                it.kind == ObstacleKind.TAR_PIT || it.kind == ObstacleKind.GROUND_CRACK || it.kind == ObstacleKind.SHELTER_ARCH
-            }.forEach { obs ->
-                drawObstacle(obs, groundPxY, scale, engine.runAnimTime, engine.isSheltered)
+            // 10. Ground-layer obstacles first (no list copy/filter allocation)
+            val obsList = engine.obstacles
+            for (i in 0 until obsList.size) {
+                val obs = obsList.getOrNull(i) ?: continue
+                if (obs.kind == ObstacleKind.TAR_PIT || obs.kind == ObstacleKind.GROUND_CRACK || obs.kind == ObstacleKind.SHELTER_ARCH) {
+                    drawObstacle(obs, scratchPath, groundPxY, scale, engine.runAnimTime, engine.isSheltered)
+                }
             }
 
             // 11. Pickups
-            engine.pickups.toList().forEach { pk ->
+            val pkList = engine.pickups
+            for (i in 0 until pkList.size) {
+                val pk = pkList.getOrNull(i) ?: continue
                 val px = pk.x * scale
                 val bob = sin(pk.bobPhase).toFloat() * 6f * scale
                 val py = groundPxY - pk.y * scale + bob
                 when (pk.kind) {
-                    PickupKind.HEART -> drawHeartShape(px, py, 14f * scale)
-                    PickupKind.BIG_AMBER -> drawAmberDiamond(px, py, 17f * scale, doubleRing = true)
-                    PickupKind.AMBER -> drawAmberDiamond(px, py, 11f * scale, doubleRing = false)
+                    PickupKind.HEART -> drawHeartShape(scratchPath, px, py, 14f * scale)
+                    PickupKind.BIG_AMBER -> drawAmberDiamond(scratchPath, px, py, 17f * scale, doubleRing = true)
+                    PickupKind.AMBER -> drawAmberDiamond(scratchPath, px, py, 11f * scale, doubleRing = false)
                 }
             }
 
             // 12. Foreground obstacles (including Giant Ancient Tree Wall & Horizontal Storm Rocks)
-            obsSnapshot.filter {
-                it.kind != ObstacleKind.TAR_PIT && it.kind != ObstacleKind.GROUND_CRACK && it.kind != ObstacleKind.SHELTER_ARCH
-            }.forEach { obs ->
-                drawObstacle(obs, groundPxY, scale, engine.runAnimTime, false)
+            for (i in 0 until obsList.size) {
+                val obs = obsList.getOrNull(i) ?: continue
+                if (obs.kind != ObstacleKind.TAR_PIT && obs.kind != ObstacleKind.GROUND_CRACK && obs.kind != ObstacleKind.SHELTER_ARCH) {
+                    drawObstacle(obs, scratchPath, groundPxY, scale, engine.runAnimTime, false)
+                }
             }
 
             // 13. Boss!
             engine.boss?.let { boss ->
-                drawBoss(boss, groundPxY, scale)
+                drawBoss(boss, scratchPath, groundPxY, scale)
             }
 
             // 14. Dino Hero + subtle Dash Readiness Halo
@@ -247,7 +272,7 @@ fun GameCanvas(
                 groundY = groundPxY - engine.dinoY * scale,
                 scale = scale,
                 skin = engine.skin,
-                visualSkin = engine.visualSkin,
+                charSkin = engine.characterSkin,
                 animTime = engine.runAnimTime,
                 ducking = engine.isDucking,
                 airborne = engine.dinoY > 4f,
@@ -258,7 +283,8 @@ fun GameCanvas(
                 outlineOverride = null,
                 overdrive = engine.isOverdrive,
                 shield = engine.shieldReady,
-                crown = hasCrown,
+                crown = hasCrown || engine.isMasteredRun,
+                isMastered = engine.isMasteredRun,
             )
 
             // Orbiting Bone Turret skull if card equipped
@@ -271,12 +297,16 @@ fun GameCanvas(
             }
 
             // 15. Projectiles
-            engine.projectiles.toList().forEach { p ->
+            val projList = engine.projectiles
+            for (i in 0 until projList.size) {
+                val p = projList.getOrNull(i) ?: continue
                 drawProjectile(p, groundPxY, scale, engine.runAnimTime)
             }
 
             // 16. Colorful Particles
-            engine.particles.toList().forEach { pt ->
+            val ptList = engine.particles
+            for (i in 0 until ptList.size) {
+                val pt = ptList.getOrNull(i) ?: continue
                 val alpha = (pt.life / pt.maxLife).coerceIn(0f, 1f)
                 drawCircle(
                     color = pt.color.copy(alpha = alpha * 0.92f),
@@ -286,7 +316,9 @@ fun GameCanvas(
             }
 
             // 17. Crisp Outlined Comic Floating Popups
-            engine.floatingTexts.toList().forEach { ft ->
+            val ftList = engine.floatingTexts
+            for (i in 0 until ftList.size) {
+                val ft = ftList.getOrNull(i) ?: continue
                 val alpha = (ft.life / ft.maxLife).coerceIn(0f, 1f)
                 val fontSize = 22f * scale * ft.scale
                 val tx = ft.x * scale
@@ -308,6 +340,7 @@ fun GameCanvas(
 }
 
 private fun DrawScope.drawMountainLayer(
+    path: Path,
     width: Float,
     groundY: Float,
     offset: Float,
@@ -315,7 +348,7 @@ private fun DrawScope.drawMountainLayer(
     peakHeight: Float,
     segmentWidth: Float,
 ) {
-    val path = Path()
+    path.reset()
     val count = (width / segmentWidth).toInt() + 4
     val shift = offset % segmentWidth
     path.moveTo(-segmentWidth, groundY + 10f)
@@ -334,6 +367,7 @@ private fun DrawScope.drawMountainLayer(
 
 private fun DrawScope.drawObstacle(
     obs: Obstacle,
+    path: Path,
     groundY: Float,
     scale: Float,
     animTime: Float,
@@ -355,10 +389,9 @@ private fun DrawScope.drawObstacle(
             drawLine(cactusLight, Offset(ox + ow * 0.44f, oyTop + 10f * scale), Offset(ox + ow * 0.44f, oyTop + oh * 0.72f), 2.8f * scale)
         }
         ObstacleKind.CRACKED_ROCK -> {
-            val path = Path().apply {
-                moveTo(ox, groundY); lineTo(ox + ow * 0.12f, oyTop + oh * 0.25f); lineTo(ox + ow * 0.52f, oyTop)
-                lineTo(ox + ow * 0.9f, oyTop + oh * 0.28f); lineTo(ox + ow, groundY); close()
-            }
+            path.reset()
+            path.moveTo(ox, groundY); path.lineTo(ox + ow * 0.12f, oyTop + oh * 0.25f); path.lineTo(ox + ow * 0.52f, oyTop)
+            path.lineTo(ox + ow * 0.9f, oyTop + oh * 0.28f); path.lineTo(ox + ow, groundY); path.close()
             drawPath(path, Color(0xFF7D6B68))
             drawPath(path, InkOutline, style = Stroke(3.2f * scale))
             // Glowing amber crack indicating Dash/Slam breakable!
@@ -421,14 +454,13 @@ private fun DrawScope.drawObstacle(
             val tw = ow / teeth
             for (i in 0 until teeth) {
                 val tx = ox + i * tw
-                val tooth = Path().apply {
-                    moveTo(tx, oyTop + oh * 0.52f)
-                    lineTo(tx + tw * 0.5f, oyTop + oh)
-                    lineTo(tx + tw, oyTop + oh * 0.52f)
-                    close()
-                }
-                drawPath(tooth, LavaRed)
-                drawPath(tooth, InkOutline, style = Stroke(1.8f * scale))
+                path.reset()
+                path.moveTo(tx, oyTop + oh * 0.52f)
+                path.lineTo(tx + tw * 0.5f, oyTop + oh)
+                path.lineTo(tx + tw, oyTop + oh * 0.52f)
+                path.close()
+                drawPath(path, LavaRed)
+                drawPath(path, InkOutline, style = Stroke(1.8f * scale))
             }
             drawLine(Color(0xFFB56BFF).copy(alpha = 0.4f), Offset(ox, oyTop), Offset(ox, oyTop - 90f * scale), 2f * scale)
             drawLine(Color(0xFFB56BFF).copy(alpha = 0.4f), Offset(ox + ow, oyTop), Offset(ox + ow, oyTop - 90f * scale), 2f * scale)
@@ -467,35 +499,32 @@ private fun DrawScope.drawObstacle(
             drawCircle(Color(0xFFFFF4DC), 4f * scale, Offset(ox + ow * 0.5f, oyTop + oh * 0.4f))
         }
         ObstacleKind.GROUND_CRACK -> {
-            val crack = Path().apply {
-                moveTo(ox, groundY)
-                lineTo(ox + ow * 0.25f, groundY + 34f * scale)
-                lineTo(ox + ow * 0.52f, groundY + 18f * scale)
-                lineTo(ox + ow * 0.78f, groundY + 38f * scale)
-                lineTo(ox + ow, groundY)
-                close()
-            }
-            drawPath(crack, Color(0xFF1A080D))
-            drawPath(crack, SolarOrange, style = Stroke(3.6f * scale))
+            path.reset()
+            path.moveTo(ox, groundY)
+            path.lineTo(ox + ow * 0.25f, groundY + 34f * scale)
+            path.lineTo(ox + ow * 0.52f, groundY + 18f * scale)
+            path.lineTo(ox + ow * 0.78f, groundY + 38f * scale)
+            path.lineTo(ox + ow, groundY)
+            path.close()
+            drawPath(path, Color(0xFF1A080D))
+            drawPath(path, SolarOrange, style = Stroke(3.6f * scale))
             drawLine(WarmAmber, Offset(ox + ow * 0.15f, groundY), Offset(ox + ow * 0.32f, groundY - 22f * scale), 3f * scale)
             drawLine(WarmAmber, Offset(ox + ow * 0.85f, groundY), Offset(ox + ow * 0.68f, groundY - 22f * scale), 3f * scale)
         }
         ObstacleKind.LOW_PTERO, ObstacleKind.HIGH_PTERO -> {
             val pColor = if (obs.kind == ObstacleKind.LOW_PTERO) Color(0xFFFF6B47) else Color(0xFF9C6BFF)
             val flap = sin(animTime * 16f + obs.animOffset).toFloat() * 14f * scale
-            val wing = Path().apply {
-                moveTo(ox + ow * 0.42f, oyTop + oh * 0.52f)
-                lineTo(ox + ow * 0.12f, oyTop + flap)
-                lineTo(ox + ow * 0.76f, oyTop + oh * 0.35f + flap * 0.5f)
-                close()
-            }
-            drawPath(wing, pColor)
-            drawPath(wing, InkOutline, style = Stroke(2.2f * scale))
+            path.reset()
+            path.moveTo(ox + ow * 0.42f, oyTop + oh * 0.52f)
+            path.lineTo(ox + ow * 0.12f, oyTop + flap)
+            path.lineTo(ox + ow * 0.76f, oyTop + oh * 0.35f + flap * 0.5f)
+            path.close()
+            drawPath(path, pColor)
+            drawPath(path, InkOutline, style = Stroke(2.2f * scale))
             drawOval(pColor, Offset(ox + ow * 0.22f, oyTop + oh * 0.34f), Size(ow * 0.62f, oh * 0.42f))
-            val beak = Path().apply {
-                moveTo(ox + ow * 0.25f, oyTop + oh * 0.44f); lineTo(ox, oyTop + oh * 0.56f); lineTo(ox + ow * 0.26f, oyTop + oh * 0.66f); close()
-            }
-            drawPath(beak, BrightGold)
+            path.reset()
+            path.moveTo(ox + ow * 0.25f, oyTop + oh * 0.44f); path.lineTo(ox, oyTop + oh * 0.56f); path.lineTo(ox + ow * 0.26f, oyTop + oh * 0.66f); path.close()
+            drawPath(path, BrightGold)
             drawCircle(Color.White, 4f * scale, Offset(ox + ow * 0.34f, oyTop + oh * 0.5f))
             drawCircle(InkOutline, 1.8f * scale, Offset(ox + ow * 0.33f, oyTop + oh * 0.5f))
             if (obs.kind == ObstacleKind.LOW_PTERO) {
@@ -512,12 +541,11 @@ private fun DrawScope.drawObstacle(
             drawCircle(Color(0xFF423152), 11f * scale, Offset(ox + ow, cy)); drawCircle(BrightGold, 5f * scale, Offset(ox + ow, cy))
         }
         ObstacleKind.SHOCK_WAVE -> {
-            val wPath = Path().apply {
-                moveTo(ox, groundY); lineTo(ox + ow * 0.35f, oyTop); lineTo(ox + ow * 0.68f, oyTop + oh * 0.4f)
-                lineTo(ox + ow, oyTop + oh * 0.1f); lineTo(ox + ow, groundY); close()
-            }
-            drawPath(wPath, SolarOrange)
-            drawPath(wPath, BrightGold, style = Stroke(3f * scale))
+            path.reset()
+            path.moveTo(ox, groundY); path.lineTo(ox + ow * 0.35f, oyTop); path.lineTo(ox + ow * 0.68f, oyTop + oh * 0.4f)
+            path.lineTo(ox + ow, oyTop + oh * 0.1f); path.lineTo(ox + ow, groundY); path.close()
+            drawPath(path, SolarOrange)
+            drawPath(path, BrightGold, style = Stroke(3f * scale))
         }
         ObstacleKind.STORM_ROCK -> {
             // Fast horizontal sandstone rock gust blocked by SHELTER_ARCH roofs!
@@ -525,23 +553,22 @@ private fun DrawScope.drawObstacle(
             val cy = oyTop + oh * 0.5f
             drawLine(Color(0xFFFFCE73).copy(alpha = 0.55f), Offset(cx + 10f * scale, cy), Offset(cx + 72f * scale, cy), 12f * scale, StrokeCap.Round)
             drawLine(Color(0xFFE69145).copy(alpha = 0.4f), Offset(cx + 14f * scale, cy - 10f * scale), Offset(cx + 58f * scale, cy - 10f * scale), 5f * scale, StrokeCap.Round)
-            val rock = Path().apply {
-                moveTo(ox, cy)
-                lineTo(ox + ow * 0.25f, oyTop)
-                lineTo(ox + ow * 0.78f, oyTop + oh * 0.12f)
-                lineTo(ox + ow, cy + oh * 0.12f)
-                lineTo(ox + ow * 0.7f, oyTop + oh)
-                lineTo(ox + ow * 0.22f, oyTop + oh * 0.88f)
-                close()
-            }
-            drawPath(rock, Color(0xFFC47A44))
-            drawPath(rock, InkOutline, style = Stroke(2.8f * scale))
+            path.reset()
+            path.moveTo(ox, cy)
+            path.lineTo(ox + ow * 0.25f, oyTop)
+            path.lineTo(ox + ow * 0.78f, oyTop + oh * 0.12f)
+            path.lineTo(ox + ow, cy + oh * 0.12f)
+            path.lineTo(ox + ow * 0.7f, oyTop + oh)
+            path.lineTo(ox + ow * 0.22f, oyTop + oh * 0.88f)
+            path.close()
+            drawPath(path, Color(0xFFC47A44))
+            drawPath(path, InkOutline, style = Stroke(2.8f * scale))
             drawCircle(Color(0xFFFFCE73), 6f * scale, Offset(ox + ow * 0.42f, oyTop + oh * 0.36f))
         }
     }
 }
 
-private fun DrawScope.drawBoss(boss: BossState, groundY: Float, scale: Float) {
+private fun DrawScope.drawBoss(boss: BossState, path: Path, groundY: Float, scale: Float) {
     val bx = boss.x * GameEngine.WORLD_WIDTH * scale
     val byBottom = groundY - boss.y * scale
     val bodyCol = if (boss.hitFlash > 0.15f) Color.White else boss.type.primaryColor
@@ -583,68 +610,61 @@ private fun DrawScope.drawBoss(boss: BossState, groundY: Float, scale: Float) {
             for (i in 0 until 4) {
                 val sx = bx - 30f * scale + i * 24f * scale
                 val sy = byBottom - bodyH - 34f * scale + bob
-                val sp = Path().apply {
-                    moveTo(sx, sy); lineTo(sx + 10f * scale, sy - 30f * scale); lineTo(sx + 20f * scale, sy); close()
-                }
-                drawPath(sp, accentCol)
-                drawPath(sp, InkOutline, style = Stroke(2.2f * scale))
+                path.reset()
+                path.moveTo(sx, sy); path.lineTo(sx + 10f * scale, sy - 30f * scale); path.lineTo(sx + 20f * scale, sy); path.close()
+                drawPath(path, accentCol)
+                drawPath(path, InkOutline, style = Stroke(2.2f * scale))
             }
             for (t in 0 until 3) {
                 val tx = bx - bodyW * 0.68f + t * 18f * scale
                 val ty = byBottom - bodyH + 14f * scale + bob
-                val tooth = Path().apply {
-                    moveTo(tx, ty); lineTo(tx + 7f * scale, ty + 14f * scale); lineTo(tx + 14f * scale, ty); close()
-                }
-                drawPath(tooth, Color.White)
+                path.reset()
+                path.moveTo(tx, ty); path.lineTo(tx + 7f * scale, ty + 14f * scale); path.lineTo(tx + 14f * scale, ty); path.close()
+                drawPath(path, Color.White)
             }
         }
         BossType.MAMMOTH_COLOSSUS -> {
-            val tusk = Path().apply {
-                moveTo(bx - bodyW * 0.68f, byBottom - bodyH + 6f * scale + bob)
-                quadraticTo(bx - bodyW * 1.15f, byBottom - bodyH + 40f * scale + bob, bx - bodyW * 1.05f, byBottom - bodyH - 18f * scale + bob)
-            }
-            drawPath(tusk, Color(0xFFFFF4E0), style = Stroke(11f * scale, cap = StrokeCap.Round))
-            drawPath(tusk, InkOutline, style = Stroke(3f * scale, cap = StrokeCap.Round))
+            path.reset()
+            path.moveTo(bx - bodyW * 0.68f, byBottom - bodyH + 6f * scale + bob)
+            path.quadraticTo(bx - bodyW * 1.15f, byBottom - bodyH + 40f * scale + bob, bx - bodyW * 1.05f, byBottom - bodyH - 18f * scale + bob)
+            drawPath(path, Color(0xFFFFF4E0), style = Stroke(11f * scale, cap = StrokeCap.Round))
+            drawPath(path, InkOutline, style = Stroke(3f * scale, cap = StrokeCap.Round))
         }
         BossType.VELOCI_NINJA -> {
-            val sash = Path().apply {
-                moveTo(bx + 12f * scale, byBottom - bodyH - 14f * scale + bob)
-                lineTo(bx + 76f * scale, byBottom - bodyH - 22f * scale + sin(boss.animTime * 14f).toFloat() * 14f * scale)
-                lineTo(bx + 68f * scale, byBottom - bodyH - 6f * scale + bob)
-                close()
-            }
-            drawPath(sash, DinoGreen)
+            path.reset()
+            path.moveTo(bx + 12f * scale, byBottom - bodyH - 14f * scale + bob)
+            path.lineTo(bx + 76f * scale, byBottom - bodyH - 22f * scale + sin(boss.animTime * 14f).toFloat() * 14f * scale)
+            path.lineTo(bx + 68f * scale, byBottom - bodyH - 6f * scale + bob)
+            path.close()
+            drawPath(path, DinoGreen)
         }
         BossType.TRICERA_BLITZ -> {
-            val horn = Path().apply {
-                moveTo(bx - bodyW * 0.65f, byBottom - bodyH - 18f * scale + bob)
-                lineTo(bx - bodyW * 1.06f, byBottom - bodyH - 42f * scale + bob)
-                lineTo(bx - bodyW * 0.55f, byBottom - bodyH + 6f * scale + bob)
-                close()
-            }
-            drawPath(horn, BrightGold)
-            drawPath(horn, InkOutline, style = Stroke(2.8f * scale))
+            path.reset()
+            path.moveTo(bx - bodyW * 0.65f, byBottom - bodyH - 18f * scale + bob)
+            path.lineTo(bx - bodyW * 1.06f, byBottom - bodyH - 42f * scale + bob)
+            path.lineTo(bx - bodyW * 0.55f, byBottom - bodyH + 6f * scale + bob)
+            path.close()
+            drawPath(path, BrightGold)
+            drawPath(path, InkOutline, style = Stroke(2.8f * scale))
         }
         BossType.PTERO_STORM -> {
             val wingFlap = sin(boss.animTime * 9f).toFloat() * 32f * scale
-            val wing = Path().apply {
-                moveTo(bx + 10f * scale, byBottom - 78f * scale + bob)
-                lineTo(bx + 94f * scale, byBottom - 160f * scale + wingFlap)
-                lineTo(bx + 66f * scale, byBottom - 35f * scale + bob)
-                close()
-            }
-            drawPath(wing, bodyCol)
-            drawPath(wing, accentCol, style = Stroke(3f * scale))
+            path.reset()
+            path.moveTo(bx + 10f * scale, byBottom - 78f * scale + bob)
+            path.lineTo(bx + 94f * scale, byBottom - 160f * scale + wingFlap)
+            path.lineTo(bx + 66f * scale, byBottom - 35f * scale + bob)
+            path.close()
+            drawPath(path, bodyCol)
+            drawPath(path, accentCol, style = Stroke(3f * scale))
         }
         else -> {
             for (i in 0 until 3) {
                 val sx = bx + (i * 22f - 10f) * scale
                 val sy = byBottom - bodyH - 32f * scale + bob
-                val sp = Path().apply {
-                    moveTo(sx, sy); lineTo(sx + 10f * scale, sy - 22f * scale); lineTo(sx + 20f * scale, sy); close()
-                }
-                drawPath(sp, accentCol)
-                drawPath(sp, InkOutline, style = Stroke(2.4f * scale))
+                path.reset()
+                path.moveTo(sx, sy); path.lineTo(sx + 10f * scale, sy - 22f * scale); path.lineTo(sx + 20f * scale, sy); path.close()
+                drawPath(path, accentCol)
+                drawPath(path, InkOutline, style = Stroke(2.4f * scale))
             }
         }
     }
@@ -698,27 +718,24 @@ private fun DrawScope.drawProjectile(p: Projectile, groundY: Float, scale: Float
     }
 }
 
-private fun DrawScope.drawAmberDiamond(cx: Float, cy: Float, r: Float, doubleRing: Boolean) {
+private fun DrawScope.drawAmberDiamond(path: Path, cx: Float, cy: Float, r: Float, doubleRing: Boolean) {
     drawCircle(WarmAmber.copy(alpha = 0.24f), r * 1.4f, Offset(cx, cy))
-    val path = Path().apply {
-        moveTo(cx, cy - r * 1.15f); lineTo(cx + r * 0.85f, cy); lineTo(cx, cy + r * 1.15f); lineTo(cx - r * 0.85f, cy); close()
-    }
+    path.reset()
+    path.moveTo(cx, cy - r * 1.15f); path.lineTo(cx + r * 0.85f, cy); path.lineTo(cx, cy + r * 1.15f); path.lineTo(cx - r * 0.85f, cy); path.close()
     drawPath(path, WarmAmber)
     drawPath(path, InkOutline, style = Stroke(2f))
-    val inner = Path().apply {
-        moveTo(cx, cy - r * 0.55f); lineTo(cx + r * 0.42f, cy); lineTo(cx, cy + r * 0.55f); lineTo(cx - r * 0.42f, cy); close()
-    }
-    drawPath(inner, Color(0xFFFFF5CC))
+    path.reset()
+    path.moveTo(cx, cy - r * 0.55f); path.lineTo(cx + r * 0.42f, cy); path.lineTo(cx, cy + r * 0.55f); path.lineTo(cx - r * 0.42f, cy); path.close()
+    drawPath(path, Color(0xFFFFF5CC))
     if (doubleRing) drawCircle(BrightGold, r * 1.55f, Offset(cx, cy), style = Stroke(2.4f))
 }
 
-private fun DrawScope.drawHeartShape(cx: Float, cy: Float, r: Float) {
-    val path = Path().apply {
-        moveTo(cx, cy + r * 0.85f)
-        cubicTo(cx - r * 1.35f, cy + r * 0.1f, cx - r * 1.15f, cy - r * 1.1f, cx, cy - r * 0.3f)
-        cubicTo(cx + r * 1.15f, cy - r * 1.1f, cx + r * 1.35f, cy + r * 0.1f, cx, cy + r * 0.85f)
-        close()
-    }
+private fun DrawScope.drawHeartShape(path: Path, cx: Float, cy: Float, r: Float) {
+    path.reset()
+    path.moveTo(cx, cy + r * 0.85f)
+    path.cubicTo(cx - r * 1.35f, cy + r * 0.1f, cx - r * 1.15f, cy - r * 1.1f, cx, cy - r * 0.3f)
+    path.cubicTo(cx + r * 1.15f, cy - r * 1.1f, cx + r * 1.35f, cy + r * 0.1f, cx, cy + r * 0.85f)
+    path.close()
     drawPath(path, LavaRed)
     drawPath(path, Color.White, style = Stroke(2.2f))
 }

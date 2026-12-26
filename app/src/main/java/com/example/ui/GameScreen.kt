@@ -78,6 +78,7 @@ import com.example.ui.theme.CreamText
 import com.example.ui.theme.CyanDash
 import com.example.ui.theme.DinoEmerald
 import com.example.ui.theme.DuskSurface
+import com.example.ui.theme.EpicViolet
 import com.example.ui.theme.LavaCrimson
 import com.example.ui.theme.MutedSand
 import com.example.ui.theme.ObsidianNight
@@ -295,6 +296,65 @@ fun GameScreen(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
+                    if (hud.isMasteredRun) {
+                        Surface(
+                            color = AmberGold,
+                            shape = RoundedCornerShape(8.dp),
+                        ) {
+                            Text(
+                                text = "MESTRE",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                color = ObsidianNight,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
+                    when (hud.mode) {
+                        GameMode.AMBER_RUSH -> {
+                            val secs = hud.modeTimeRemainingSec.toInt().coerceAtLeast(0)
+                            Surface(
+                                color = if (secs <= 10) LavaCrimson.copy(alpha = 0.28f) else AmberGold.copy(alpha = 0.22f),
+                                border = BorderStroke(1.5.dp, if (secs <= 10) LavaCrimson else AmberGold),
+                                shape = RoundedCornerShape(10.dp),
+                            ) {
+                                Text(
+                                    text = "OURO • ${secs}s",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = FontWeight.Bold),
+                                    color = if (secs <= 10) LavaCrimson else AmberGold,
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                                )
+                            }
+                        }
+                        GameMode.BOSS_GAUNTLET -> {
+                            Surface(
+                                color = LavaCrimson.copy(alpha = 0.22f),
+                                border = BorderStroke(1.5.dp, LavaCrimson),
+                                shape = RoundedCornerShape(10.dp),
+                            ) {
+                                Text(
+                                    text = "ARENA • CHEFE ${hud.bossesDefeated + 1}",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                    color = LavaCrimson,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                )
+                            }
+                        }
+                        GameMode.ONE_HIT_DASH -> {
+                            Surface(
+                                color = EpicViolet.copy(alpha = 0.24f),
+                                border = BorderStroke(1.5.dp, EpicViolet),
+                                shape = RoundedCornerShape(10.dp),
+                            ) {
+                                Text(
+                                    text = "INSTINTO • 3x",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                    color = EpicViolet,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                )
+                            }
+                        }
+                        else -> Unit
+                    }
                     if (isClassic) {
                         Surface(
                             color = CyanDash.copy(alpha = 0.22f),
@@ -775,7 +835,16 @@ fun GameScreen(
                                 color = AmberGold,
                             )
                             Spacer(Modifier.height(10.dp))
-                            if (isClassic) {
+                            if (hud.mode == GameMode.AMBER_RUSH) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    SummaryStat("ÂMBAR TOTAL", "+${hud.amberEarned}", Modifier.weight(1f))
+                                    SummaryStat("DIST.", "${hud.distanceMeters}m", Modifier.weight(1f))
+                                    SummaryStat("COMBO", "x${hud.maxCombo}", Modifier.weight(1f))
+                                }
+                            } else if (isClassic) {
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
@@ -810,6 +879,23 @@ fun GameScreen(
                             horizontalAlignment = Alignment.CenterHorizontally,
                             verticalArrangement = Arrangement.spacedBy(10.dp),
                         ) {
+                            hud.newlyMasteredDinoName?.let { masteredName ->
+                                Surface(
+                                    color = AmberGold.copy(alpha = 0.24f),
+                                    border = BorderStroke(2.dp, AmberGold),
+                                    shape = RoundedCornerShape(12.dp),
+                                    modifier = Modifier.fillMaxWidth(),
+                                ) {
+                                    Column(modifier = Modifier.padding(10.dp)) {
+                                        Text("VERSÃO MESTRE LIBERADA!", style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold), color = AmberGold)
+                                        Text(
+                                            "$masteredName agora tem coroa dourada e bônus extras!",
+                                            style = MaterialTheme.typography.bodyMedium.copy(fontSize = 11.sp),
+                                            color = CreamText,
+                                        )
+                                    }
+                                }
+                            }
                             if (hud.completedMissionsThisRun.isNotEmpty()) {
                                 Surface(
                                     color = CardSlate,

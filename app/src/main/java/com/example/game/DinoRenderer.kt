@@ -29,12 +29,12 @@ data class ResolvedDinoPalette(
     val outline: Color,
 )
 
-fun resolveDinoPalette(skin: DinoSkin, visualSkin: VisualSkinDef?): ResolvedDinoPalette {
-    val body = visualSkin?.primaryOverride ?: skin.primary
-    val shade = visualSkin?.secondaryOverride ?: skin.secondary
-    val belly = visualSkin?.bellyOverride ?: skin.belly
-    val accent = visualSkin?.accentOverride ?: skin.accent
-    val outline = visualSkin?.outlineOverride ?: DefaultInk
+fun resolveDinoPalette(skin: DinoSkin, charSkin: CharacterSkinDef?): ResolvedDinoPalette {
+    val body = charSkin?.primaryOverride ?: skin.primary
+    val shade = charSkin?.secondaryOverride ?: skin.secondary
+    val belly = charSkin?.bellyOverride ?: skin.belly
+    val accent = charSkin?.accentOverride ?: skin.accent
+    val outline = charSkin?.outlineOverride ?: DefaultInk
     return ResolvedDinoPalette(body, shade, belly, accent, outline)
 }
 
@@ -42,14 +42,22 @@ fun resolveDinoPalette(skin: DinoSkin, visualSkin: VisualSkinDef?): ResolvedDino
 fun DinoPreviewCanvas(
     skin: DinoSkin,
     modifier: Modifier = Modifier,
-    visualSkin: VisualSkinDef? = null,
+    charSkin: CharacterSkinDef? = null,
+    isMastered: Boolean = false,
 ) {
     Canvas(modifier = modifier) {
         val groundY = size.height * 0.85f
         val scale = (size.width / 124f).coerceAtLeast(0.60f)
-        val palette = resolveDinoPalette(skin, visualSkin)
+        val palette = resolveDinoPalette(skin, charSkin)
+        if (isMastered) {
+            drawCircle(
+                color = BrightGold.copy(alpha = 0.22f),
+                radius = size.minDimension * 0.44f,
+                center = Offset(size.width * 0.5f, size.height * 0.48f),
+            )
+        }
         drawLine(
-            palette.accent.copy(alpha = 0.55f),
+            (if (isMastered) BrightGold else palette.accent).copy(alpha = 0.6f),
             Offset(size.width * 0.12f, groundY),
             Offset(size.width * 0.88f, groundY),
             3f,
@@ -60,7 +68,7 @@ fun DinoPreviewCanvas(
             groundY = groundY,
             scale = scale,
             skin = skin,
-            visualSkin = visualSkin,
+            charSkin = charSkin,
             animTime = 0.4f,
             ducking = false,
             airborne = false,
@@ -71,7 +79,8 @@ fun DinoPreviewCanvas(
             outlineOverride = null,
             overdrive = false,
             shield = skin.starterCard == CardId.OBSIDIAN_SHIELD,
-            crown = skin.id == DinoSkinId.ASTRO,
+            crown = skin.id == DinoSkinId.ASTRO || isMastered,
+            isMastered = isMastered,
         )
     }
 }
@@ -81,7 +90,7 @@ fun DrawScope.drawDinoSprite(
     groundY: Float,
     scale: Float,
     skin: DinoSkin,
-    visualSkin: VisualSkinDef?,
+    charSkin: CharacterSkinDef?,
     animTime: Float,
     ducking: Boolean,
     airborne: Boolean,
@@ -93,8 +102,9 @@ fun DrawScope.drawDinoSprite(
     overdrive: Boolean,
     shield: Boolean,
     crown: Boolean,
+    isMastered: Boolean = false,
 ) {
-    val pal = resolveDinoPalette(skin, visualSkin)
+    val pal = resolveDinoPalette(skin, charSkin)
     val outline = (silhouetteColor ?: outlineOverride ?: pal.outline).copy(alpha = alpha)
     val body = (silhouetteColor ?: pal.body).copy(alpha = alpha)
     val shade = (silhouetteColor ?: pal.shade).copy(alpha = alpha)
@@ -108,6 +118,17 @@ fun DrawScope.drawDinoSprite(
             Offset(x + 2f * scale, groundY - 3f * scale),
             Size((if (ducking) 76f else 60f) * scale, 8f * scale),
         )
+        if (isMastered) {
+            val glowPulse = 1f + sin(animTime * 8f).toFloat() * 0.08f
+            val center = Offset(x + 28f * scale, groundY - (if (ducking) 20f else 42f) * scale)
+            drawCircle(BrightGold.copy(alpha = 0.16f), 50f * scale * glowPulse, center)
+            drawCircle(
+                BrightGold.copy(alpha = 0.50f),
+                44f * scale * glowPulse,
+                center,
+                style = Stroke(2.4f * scale, pathEffect = PathEffect.dashPathEffect(floatArrayOf(10f * scale, 10f * scale), animTime * 45f)),
+            )
+        }
     }
 
     withTransform({

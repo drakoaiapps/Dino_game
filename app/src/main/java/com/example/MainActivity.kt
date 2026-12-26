@@ -30,19 +30,26 @@ class MainActivity : ComponentActivity() {
                 val screen by viewModel.screen.collectAsStateWithLifecycle()
                 val saveData by viewModel.saveData.collectAsStateWithLifecycle()
                 val selectedDiff by viewModel.selectedDifficulty.collectAsStateWithLifecycle()
+                val selectedMode by viewModel.selectedMode.collectAsStateWithLifecycle()
                 val hud by viewModel.hud.collectAsStateWithLifecycle()
 
                 when (screen) {
                     AppScreen.MENU -> HomeScreen(
                         saveData = saveData,
                         selectedDifficulty = selectedDiff,
+                        selectedMode = selectedMode,
                         onSelectDifficulty = viewModel::selectDifficulty,
+                        onSelectMode = viewModel::selectMode,
                         onPlay = viewModel::startRun,
                         onPlayClassic = viewModel::startClassicRun,
                         onNavigate = viewModel::openScreen,
                         onToggleSound = viewModel::toggleSound,
                         onToggleHaptics = viewModel::toggleHaptics,
                         onStartTutorial = viewModel::startTutorial,
+                        onExportSaveCode = viewModel::exportSaveCode,
+                        onImportSaveCode = viewModel::importSaveCode,
+                        onExportSaveJson = viewModel::exportSaveJson,
+                        onImportSaveJson = viewModel::importSaveJson,
                     )
 
                     AppScreen.PLAYING -> GameScreen(
@@ -73,7 +80,7 @@ class MainActivity : ComponentActivity() {
                     AppScreen.DINOS -> DinosScreen(
                         saveData = saveData,
                         onUnlockOrSelect = viewModel::unlockOrSelectSkin,
-                        onUnlockOrSelectVisualSkin = viewModel::unlockOrSelectVisualSkin,
+                        onUnlockOrSelectCharacterSkin = viewModel::unlockOrSelectCharacterSkin,
                         onBack = { viewModel.openScreen(AppScreen.MENU) },
                     )
 

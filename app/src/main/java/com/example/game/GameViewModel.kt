@@ -23,6 +23,9 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val _selectedDifficulty = MutableStateFlow(Difficulty.NORMAL)
     val selectedDifficulty: StateFlow<Difficulty> = _selectedDifficulty.asStateFlow()
 
+    private val _selectedMode = MutableStateFlow(GameMode.CHAOS)
+    val selectedMode: StateFlow<GameMode> = _selectedMode.asStateFlow()
+
     private val _saveData = MutableStateFlow(repo.load())
     val saveData: StateFlow<PlayerSaveData> = _saveData.asStateFlow()
 
@@ -48,7 +51,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 last = now
                 if (_screen.value == AppScreen.PLAYING) {
                     engine.update(dt)
-                    delay(12L)
+                    delay(16L)
                 } else {
                     delay(48L)
                 }
@@ -61,40 +64,36 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         sound.playAmber(2)
     }
 
+    fun selectMode(mode: GameMode) {
+        _selectedMode.value = mode
+        sound.playAmber(3)
+    }
+
     fun openScreen(target: AppScreen) {
         if (target == AppScreen.MENU) engine.returnToIdle()
         _screen.value = target
     }
 
     fun startRun() {
+        startMode(_selectedMode.value)
+    }
+
+    fun startMode(mode: GameMode) {
+        _selectedMode.value = mode
         val save = _saveData.value
+        val shouldPlayTutorial = mode == GameMode.CHAOS && !save.tutorialCompleted
         engine.startRun(
-            selectedDifficulty = _selectedDifficulty.value,
+            selectedDifficulty = if (mode == GameMode.CLASSIC) Difficulty.NORMAL else _selectedDifficulty.value,
             save = save,
-            playTutorial = !save.tutorialCompleted,
-            selectedMode = GameMode.CHAOS,
+            playTutorial = shouldPlayTutorial,
+            selectedMode = mode,
         )
         _screen.value = AppScreen.PLAYING
     }
 
-    fun startClassicRun() {
-        val save = _saveData.value
-        engine.startRun(
-            selectedDifficulty = Difficulty.NORMAL,
-            save = save,
-            playTutorial = false,
-            selectedMode = GameMode.CLASSIC,
-        )
-        _screen.value = AppScreen.PLAYING
-    }
+    fun startClassicRun() = startMode(GameMode.CLASSIC)
 
-    fun retryRun() {
-        if (engine.mode == GameMode.CLASSIC) {
-            startClassicRun()
-        } else {
-            startRun()
-        }
-    }
+    fun retryRun() = startMode(engine.mode)
 
     fun startTutorial() {
         engine.startRun(
@@ -175,23 +174,55 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
-    fun unlockOrSelectVisualSkin(skin: VisualSkinDef) {
+    fun unlockOrSelectCharacterSkin(dinoId: DinoSkinId, skin: CharacterSkinDef) {
         val current = _saveData.value
-        if (skin.id in current.unlockedVisualSkins) {
-            val updated = current.copy(selectedVisualSkin = skin.id)
+        val owned = current.isCharacterSkinUnlocked(dinoId, skin.id)
+        if (owned) {
+            val nextSelected = current.selectedCharacterSkin.toMutableMap().apply {
+                put(dinoId, skin.id)
+            }
+            val updated = current.copy(selectedCharacterSkin = nextSelected)
             _saveData.value = updated
             repo.save(updated)
             sound.playAmber(5)
         } else if (!skin.digOnly && current.amber >= skin.cost) {
+            val nextUnlockedMap = current.unlockedCharacterSkins.toMutableMap().apply {
+                put(dinoId, (get(dinoId) ?: emptySet()) + skin.id)
+            }
+            val nextSelected = current.selectedCharacterSkin.toMutableMap().apply {
+                put(dinoId, skin.id)
+            }
             val updated = current.copy(
                 amber = current.amber - skin.cost,
-                unlockedVisualSkins = current.unlockedVisualSkins + skin.id,
-                selectedVisualSkin = skin.id,
+                unlockedCharacterSkins = nextUnlockedMap,
+                selectedCharacterSkin = nextSelected,
             )
             _saveData.value = updated
             repo.save(updated)
             sound.playCardPick()
         }
+    }
+
+    fun exportSaveCode(): String = repo.exportSaveCode(_saveData.value)
+
+    fun importSaveCode(code: String): Boolean {
+        val imported = repo.importSaveCode(code) ?: return false
+        _saveData.value = imported
+        sound.soundEnabled = imported.soundEnabled
+        sound.hapticsEnabled = imported.hapticsEnabled
+        sound.playCardPick()
+        return true
+    }
+
+    fun exportSaveJson(): String = repo.exportSaveJson(_saveData.value)
+
+    fun importSaveJson(raw: String): Boolean {
+        val imported = repo.importSaveJson(raw) ?: return false
+        _saveData.value = imported
+        sound.soundEnabled = imported.soundEnabled
+        sound.hapticsEnabled = imported.hapticsEnabled
+        sound.playCardPick()
+        return true
     }
 
     fun completeShellyEnding() {
@@ -227,17 +258,21 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             else -> return null
         }
 
-        val unownedDigSkins = GameCatalog.digOnlySkins.filter { it.id !in current.unlockedVisualSkins }
+        val unownedDigSkins = CharacterCatalog.digOnlySkins.filter {
+            !current.isCharacterSkinUnlocked(it.dinoId, it.id)
+        }
         val undiscoveredSecretCards = GameCatalog.secretDigCards.filter { it.id !in current.discoveredCards }
         val missingFossils = GameCatalog.fossils.filter { it.id !in current.collectedFossils }
 
         // Independent fixed rarity roll (never modified by timing minigame!)
         val roll = Random.nextInt(100)
         val reward: DigReward = when {
-            roll < 18 && unownedDigSkins.isNotEmpty() -> {
-                DigReward.SkinFound(unownedDigSkins.random())
+            roll < 20 && unownedDigSkins.isNotEmpty() -> {
+                val chosen = unownedDigSkins.random()
+                val dinoName = GameCatalog.skinMap[chosen.dinoId]?.name ?: chosen.dinoId.name
+                DigReward.SkinFound(chosen, dinoName)
             }
-            roll < 36 && undiscoveredSecretCards.isNotEmpty() -> {
+            roll < 38 && undiscoveredSecretCards.isNotEmpty() -> {
                 DigReward.SecretCardFound(undiscoveredSecretCards.random())
             }
             roll < 78 -> {
@@ -259,13 +294,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
 
         var nextAmber = current.amber + bonusAmberFromMinigame.coerceAtLeast(0)
-        var nextVisualSkins = current.unlockedVisualSkins
+        var nextCharSkins = current.unlockedCharacterSkins
         var nextCards = current.discoveredCards
         var nextFossils = current.collectedFossils
 
         when (reward) {
             is DigReward.SkinFound -> {
-                nextVisualSkins = nextVisualSkins + reward.skin.id
+                val updatedMap = nextCharSkins.toMutableMap()
+                val dinoSet = updatedMap[reward.skin.dinoId] ?: emptySet()
+                updatedMap[reward.skin.dinoId] = dinoSet + reward.skin.id
+                nextCharSkins = updatedMap
             }
             is DigReward.SecretCardFound -> {
                 nextCards = nextCards + reward.card.id
@@ -281,7 +319,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
         val updated = current.copy(
             amber = nextAmber,
-            unlockedVisualSkins = nextVisualSkins,
+            unlockedCharacterSkins = nextCharSkins,
             discoveredCards = nextCards,
             collectedFossils = nextFossils,
             fossilCoins = if (consumeCoin) (current.fossilCoins - 1).coerceAtLeast(0) else current.fossilCoins,
@@ -328,6 +366,34 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun handleRunFinished(hud: GameHudState, discovered: Set<CardId>) {
         val current = _saveData.value
+        val activeDinoId = engine.skin.id
+
+        // Per-dino Mastery progress (unlocked strictly after Shelly's Future Ending!)
+        var nextMasteryMap = current.masteryProgress
+        var nextMasteredDinos = current.masteredDinos
+        var unlockedMasterNow: String? = null
+
+        if (current.storyEndingSeen) {
+            val mutableMastery = current.masteryProgress.toMutableMap()
+            val inner = (mutableMastery[activeDinoId] ?: emptyMap()).toMutableMap()
+            inner[MasteryMetric.DISTANCE] = (inner[MasteryMetric.DISTANCE] ?: 0) + hud.distanceMeters
+            inner[MasteryMetric.BOSSES] = (inner[MasteryMetric.BOSSES] ?: 0) + hud.bossesDefeated
+            inner[MasteryMetric.DUCKS] = (inner[MasteryMetric.DUCKS] ?: 0) + hud.runDucks
+            inner[MasteryMetric.PARRIES] = (inner[MasteryMetric.PARRIES] ?: 0) + hud.runParries
+            inner[MasteryMetric.SMASH] = (inner[MasteryMetric.SMASH] ?: 0) + hud.runSlamBreaks
+            inner[MasteryMetric.AMBER] = (inner[MasteryMetric.AMBER] ?: 0) + hud.amberEarned
+            mutableMastery[activeDinoId] = inner
+            nextMasteryMap = mutableMastery
+
+            if (activeDinoId !in current.masteredDinos) {
+                val missions = CharacterCatalog.masteryMissionsFor(activeDinoId)
+                val allDone = missions.all { (inner[it.metric] ?: 0) >= it.target }
+                if (allDone) {
+                    nextMasteredDinos = current.masteredDinos + activeDinoId
+                    unlockedMasterNow = engine.skin.name
+                }
+            }
+        }
 
         if (hud.mode == GameMode.CLASSIC) {
             val updated = current.copy(
@@ -335,9 +401,15 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
                 classicBestScore = max(current.classicBestScore, hud.score),
                 classicMaxDistance = max(current.classicMaxDistance, hud.distanceMeters),
                 totalRuns = current.totalRuns + 1,
+                masteryProgress = nextMasteryMap,
+                masteredDinos = nextMasteredDinos,
             )
             _saveData.value = updated
             repo.save(updated)
+            if (unlockedMasterNow != null) {
+                engine.setNewlyMasteredDino(unlockedMasterNow)
+                sound.playBossDefeat()
+            }
             return
         }
 
@@ -365,19 +437,28 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val updated = current.copy(
             amber = current.amber + hud.amberEarned,
             bestScore = max(current.bestScore, hud.score),
-            bestScoreNormal = if (hud.difficulty == Difficulty.NORMAL) max(current.bestScoreNormal, hud.score) else current.bestScoreNormal,
-            bestScoreHard = if (hud.difficulty == Difficulty.HARD) max(current.bestScoreHard, hud.score) else current.bestScoreHard,
-            bestScoreChaos = if (hud.difficulty == Difficulty.CHAOS) max(current.bestScoreChaos, hud.score) else current.bestScoreChaos,
+            bestScoreNormal = if (hud.mode == GameMode.CHAOS && hud.difficulty == Difficulty.NORMAL) max(current.bestScoreNormal, hud.score) else current.bestScoreNormal,
+            bestScoreHard = if (hud.mode == GameMode.CHAOS && hud.difficulty == Difficulty.HARD) max(current.bestScoreHard, hud.score) else current.bestScoreHard,
+            bestScoreChaos = if (hud.mode == GameMode.CHAOS && hud.difficulty == Difficulty.CHAOS) max(current.bestScoreChaos, hud.score) else current.bestScoreChaos,
+            amberRushBest = if (hud.mode == GameMode.AMBER_RUSH) max(current.amberRushBest, hud.amberEarned) else current.amberRushBest,
+            gauntletBestBosses = if (hud.mode == GameMode.BOSS_GAUNTLET) max(current.gauntletBestBosses, hud.bossesDefeated) else current.gauntletBestBosses,
+            instinctBestScore = if (hud.mode == GameMode.ONE_HIT_DASH) max(current.instinctBestScore, hud.score) else current.instinctBestScore,
             maxDistance = max(current.maxDistance, hud.distanceMeters),
             totalBossesDefeated = current.totalBossesDefeated + hud.bossesDefeated,
             totalRuns = current.totalRuns + 1,
             discoveredCards = current.discoveredCards + discovered,
             missionProgress = nextProgress,
+            masteryProgress = nextMasteryMap,
+            masteredDinos = nextMasteredDinos,
         )
         _saveData.value = updated
         repo.save(updated)
         if (newlyCompleted.isNotEmpty()) {
             engine.setCompletedMissions(newlyCompleted)
+        }
+        if (unlockedMasterNow != null) {
+            engine.setNewlyMasteredDino(unlockedMasterNow)
+            sound.playBossDefeat()
         }
     }
 }
