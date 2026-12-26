@@ -382,8 +382,9 @@ class GameEngine(
     }
 
     fun onDuckChanged(pressed: Boolean) {
-        if (phase != GamePhase.PLAYING) {
+        if (phase != GamePhase.PLAYING || mode == GameMode.CLASSIC) {
             duckHeld = false
+            isSlamming = false
             return
         }
         val wasHeld = duckHeld
@@ -849,7 +850,7 @@ class GameEngine(
             coyoteTimer = max(0f, coyoteTimer - dt)
         }
 
-        val maxJumps = 2 + cardCount(CardId.DOUBLE_JUMP_PLUS)
+        val maxJumps = if (mode == GameMode.CLASSIC) 1 else 2 + cardCount(CardId.DOUBLE_JUMP_PLUS)
         if (jumpBufferTimer > 0f) {
             if (coyoteTimer > 0f) {
                 dinoVy = JUMP_VEL
@@ -893,7 +894,7 @@ class GameEngine(
             }
         }
 
-        isDucking = duckHeld && dinoY <= 5f && dashTimer <= 0f
+        isDucking = mode != GameMode.CLASSIC && duckHeld && dinoY <= 5f && dashTimer <= 0f
 
         val targetSX = if (isDucking) 1.24f else 1f
         val targetSY = if (isDucking) 0.70f else 1f
@@ -986,6 +987,7 @@ class GameEngine(
     }
 
     private fun onSlamImpact() {
+        if (mode == GameMode.CLASSIC) return
         squashX = 1.45f
         squashY = 0.56f
         shakeIntensity = 12f
@@ -995,7 +997,7 @@ class GameEngine(
         shockwaves.add(Shockwave(dinoX + 25f, 4f, 12f, waveRadius, Color(0xFFFFB830), 0.36f, 0.36f))
         burstParticles(dinoX + 25f, 4f, 16, Color(0xFFFFB830), 340f)
 
-        obstacles.forEach { obs ->
+        obstacles.toList().forEach { obs ->
             if (!obs.dead && obs.kind != ObstacleKind.SHELTER_ARCH && abs(obs.x - dinoX) < waveRadius) {
                 if (obs.destructible || meteorLevel > 0 || isOverdrive) {
                     onObstacleSmashed(obs)
@@ -1003,7 +1005,7 @@ class GameEngine(
             }
         }
 
-        projectiles.forEach { p ->
+        projectiles.toList().forEach { p ->
             if (!p.dead && p.kind == ProjectileKind.BOSS_ORB_PARRY && abs(p.x - dinoX) < waveRadius) {
                 reflectOrb(p)
             }
@@ -1370,6 +1372,8 @@ class GameEngine(
         addAmberValue(bossAmber)
         scoreFloat += 1500f * bossesDefeated * difficulty.scoreMultiplier
         addFury(40f)
+        obstacles.forEach { it.dead = true }
+        projectiles.forEach { it.dead = true }
         obstacles.clear()
         projectiles.clear()
 
@@ -1400,6 +1404,7 @@ class GameEngine(
 
     private fun weightedPick(candidates: List<CardDef>): CardDef {
         val total = candidates.sumOf { it.rarity.weight }
+        if (total <= 0) return candidates.first()
         var r = Random.nextInt(total)
         for (c in candidates) {
             r -= c.rarity.weight
@@ -1423,13 +1428,10 @@ class GameEngine(
             }
         }
 
-        val iter = obstacles.iterator()
-        while (iter.hasNext()) {
-            val obs = iter.next()
-            if (obs.dead) {
-                iter.remove()
-                continue
-            }
+        val obsSnapshot = obstacles.toList()
+        for (obs in obsSnapshot) {
+            if (phase != GamePhase.PLAYING) break
+            if (obs.dead) continue
 
             if (obs.kind == ObstacleKind.STORM_ROCK) {
                 // Fast horizontal sandstone gust during Tempestade de Pedras!
@@ -1466,7 +1468,7 @@ class GameEngine(
             }
 
             if (obs.x + obs.width < -140f) {
-                iter.remove()
+                obs.dead = true
                 continue
             }
 
@@ -1520,6 +1522,7 @@ class GameEngine(
                     shakeIntensity = 8f
                     if (tutorialStep == TutorialStep.DASH && obs.kind == ObstacleKind.TREE_TRUNK) {
                         tutorialStep = TutorialStep.SHELTER
+                        obstacles.forEach { it.dead = true }
                         obstacles.clear()
                         tutorialTimer = 0.45f
                         sound.playCardPick()
@@ -1585,16 +1588,17 @@ class GameEngine(
                 }
             }
         }
+        obstacles.removeAll { it.dead }
     }
 
     private fun updateProjectiles(dt: Float) {
         val dinoBox = currentDinoBox()
-        val iter = projectiles.iterator()
-        while (iter.hasNext()) {
-            val p = iter.next()
+        val projSnapshot = projectiles.toList()
+        for (p in projSnapshot) {
+            if (phase != GamePhase.PLAYING) break
             p.life -= dt
             if (p.dead || p.life <= 0f) {
-                iter.remove()
+                p.dead = true
                 continue
             }
 
@@ -1613,7 +1617,7 @@ class GameEngine(
             p.y += p.vy * dt
 
             if (p.x < -120f || p.x > WORLD_WIDTH + 180f) {
-                iter.remove()
+                p.dead = true
                 continue
             }
 
@@ -1641,7 +1645,7 @@ class GameEngine(
                     }
                 }
                 ProjectileKind.PLAYER_BOLT, ProjectileKind.PLAYER_COMET, ProjectileKind.FIRE_EMBER -> {
-                    obstacles.forEach { obs ->
+                    obstacles.toList().forEach { obs ->
                         if (!obs.dead && obs.destructible &&
                             p.x + p.radius > obs.x && p.x - p.radius < obs.x + obs.width &&
                             p.y + p.radius > obs.y && p.y - p.radius < obs.y + obs.height
@@ -1662,6 +1666,7 @@ class GameEngine(
                 }
             }
         }
+        projectiles.removeAll { it.dead || it.life <= 0f }
     }
 
     private fun reflectOrb(p: Projectile) {
@@ -1697,13 +1702,10 @@ class GameEngine(
         val dinoCenterX = dinoX + 26f
         val dinoCenterY = dinoY + (if (isDucking) 20f else 36f)
 
-        val iter = pickups.iterator()
-        while (iter.hasNext()) {
-            val pk = iter.next()
-            if (pk.collected) {
-                iter.remove()
-                continue
-            }
+        val pickupSnapshot = pickups.toList()
+        for (pk in pickupSnapshot) {
+            if (phase != GamePhase.PLAYING) break
+            if (pk.collected) continue
             pk.bobPhase += dt * 4f
             val dx = dinoCenterX - pk.x
             val dy = dinoCenterY - pk.y
@@ -1717,7 +1719,7 @@ class GameEngine(
             }
 
             if (pk.x < -80f) {
-                iter.remove()
+                pk.collected = true
                 continue
             }
 
@@ -1744,6 +1746,7 @@ class GameEngine(
                 }
             }
         }
+        pickups.removeAll { it.collected }
     }
 
     private fun takeDamage() {
@@ -1777,6 +1780,8 @@ class GameEngine(
                 hearts = min(maxHearts, 2)
                 shieldReady = true
                 invulnTimer = 3.0f
+                obstacles.forEach { it.dead = true }
+                projectiles.forEach { it.dead = true }
                 obstacles.clear()
                 projectiles.clear()
                 screenFlashAlpha = 0.65f

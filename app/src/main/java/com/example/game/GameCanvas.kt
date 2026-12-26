@@ -162,18 +162,18 @@ fun GameCanvas(
             }
 
             // 8. Shockwaves
-            engine.shockwaves.forEach { sw ->
+            engine.shockwaves.toList().forEach { sw ->
                 val alpha = (sw.life / sw.maxLife).coerceIn(0f, 1f)
                 drawCircle(
                     color = sw.color.copy(alpha = alpha * 0.9f),
-                    radius = sw.radius * scale,
+                    radius = (sw.radius * scale).coerceAtLeast(0.5f),
                     center = Offset(sw.x * scale, groundPxY - sw.y * scale),
                     style = Stroke(width = (7f * alpha + 1.8f) * scale),
                 )
             }
 
             // 9. Dash Afterimages
-            engine.afterimages.forEach { ai ->
+            engine.afterimages.toList().forEach { ai ->
                 drawDinoSprite(
                     x = ai.x * scale,
                     groundY = groundPxY - ai.y * scale,
@@ -195,14 +195,15 @@ fun GameCanvas(
             }
 
             // 10. Ground-layer obstacles first
-            engine.obstacles.filter {
+            val obsSnapshot = engine.obstacles.toList()
+            obsSnapshot.filter {
                 it.kind == ObstacleKind.TAR_PIT || it.kind == ObstacleKind.GROUND_CRACK || it.kind == ObstacleKind.SHELTER_ARCH
             }.forEach { obs ->
                 drawObstacle(obs, groundPxY, scale, engine.runAnimTime, engine.isSheltered)
             }
 
             // 11. Pickups
-            engine.pickups.forEach { pk ->
+            engine.pickups.toList().forEach { pk ->
                 val px = pk.x * scale
                 val bob = sin(pk.bobPhase).toFloat() * 6f * scale
                 val py = groundPxY - pk.y * scale + bob
@@ -214,7 +215,7 @@ fun GameCanvas(
             }
 
             // 12. Foreground obstacles (including Giant Ancient Tree Wall & Horizontal Storm Rocks)
-            engine.obstacles.filter {
+            obsSnapshot.filter {
                 it.kind != ObstacleKind.TAR_PIT && it.kind != ObstacleKind.GROUND_CRACK && it.kind != ObstacleKind.SHELTER_ARCH
             }.forEach { obs ->
                 drawObstacle(obs, groundPxY, scale, engine.runAnimTime, false)
@@ -270,22 +271,22 @@ fun GameCanvas(
             }
 
             // 15. Projectiles
-            engine.projectiles.forEach { p ->
+            engine.projectiles.toList().forEach { p ->
                 drawProjectile(p, groundPxY, scale, engine.runAnimTime)
             }
 
             // 16. Colorful Particles
-            engine.particles.forEach { pt ->
+            engine.particles.toList().forEach { pt ->
                 val alpha = (pt.life / pt.maxLife).coerceIn(0f, 1f)
                 drawCircle(
                     color = pt.color.copy(alpha = alpha * 0.92f),
-                    radius = pt.size * scale * (0.35f + 0.65f * alpha),
+                    radius = (pt.size * scale * (0.35f + 0.65f * alpha)).coerceAtLeast(0.5f),
                     center = Offset(pt.x * scale, groundPxY - pt.y * scale),
                 )
             }
 
             // 17. Crisp Outlined Comic Floating Popups
-            engine.floatingTexts.forEach { ft ->
+            engine.floatingTexts.toList().forEach { ft ->
                 val alpha = (ft.life / ft.maxLife).coerceIn(0f, 1f)
                 val fontSize = 22f * scale * ft.scale
                 val tx = ft.x * scale

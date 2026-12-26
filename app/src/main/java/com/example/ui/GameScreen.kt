@@ -138,8 +138,8 @@ fun GameScreen(
                         var duckHeld = false
                         var dashTriggeredOnDown = false
 
-                        // Double-tap (2 quick clicks) triggers DASH immediately!
-                        if (downTime - lastTapUpTime <= 280L) {
+                        // Double-tap (2 quick clicks) triggers DASH immediately (Chaos mode only)!
+                        if (!isClassic && downTime - lastTapUpTime <= 280L) {
                             dashTriggeredOnDown = true
                             actionTriggered = true
                             lastTapUpTime = 0L
@@ -166,8 +166,8 @@ fun GameScreen(
 
                             if (!actionTriggered) {
                                 when {
-                                    // Swipe right/forward -> DASH
-                                    dx > 34f && dx > abs(dy) * 1.05f -> {
+                                    // Swipe right/forward -> DASH (Chaos mode only)
+                                    !isClassic && dx > 34f && dx > abs(dy) * 1.05f -> {
                                         actionTriggered = true
                                         lastTapUpTime = 0L
                                         onDash()
@@ -178,8 +178,8 @@ fun GameScreen(
                                         lastTapUpTime = 0L
                                         onJump()
                                     }
-                                    // Swipe down -> DUCK / FAST-FALL SLAM (holds until finger released!)
-                                    dy > 24f && abs(dy) >= abs(dx) -> {
+                                    // Swipe down -> DUCK / FAST-FALL SLAM (Chaos mode only!)
+                                    !isClassic && dy > 24f && abs(dy) >= abs(dx) -> {
                                         actionTriggered = true
                                         duckHeld = true
                                         lastTapUpTime = 0L
@@ -606,7 +606,7 @@ fun GameScreen(
                 shape = RoundedCornerShape(999.dp),
             ) {
                 Text(
-                    text = stringResource(R.string.hint_controls),
+                    text = if (isClassic) "Toque ou ↑ para Pular!" else stringResource(R.string.hint_controls),
                     style = MaterialTheme.typography.labelSmall,
                     color = CreamText.copy(alpha = 0.9f),
                     modifier = Modifier.padding(horizontal = 14.dp, vertical = 5.dp),
