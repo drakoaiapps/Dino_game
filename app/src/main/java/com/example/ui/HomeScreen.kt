@@ -22,7 +22,9 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
+import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.Construction
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.PlayArrow
@@ -84,6 +86,7 @@ fun HomeScreen(
     selectedDifficulty: Difficulty,
     onSelectDifficulty: (Difficulty) -> Unit,
     onPlay: () -> Unit,
+    onPlayClassic: () -> Unit = {},
     onNavigate: (AppScreen) -> Unit,
     onToggleSound: () -> Unit,
     onToggleHaptics: () -> Unit,
@@ -95,6 +98,8 @@ fun HomeScreen(
     val previewPainter = if (LocalInspectionMode.current) painterResource(R.drawable.img_dino_hero) else null
     var quoteIdx by remember { mutableIntStateOf(0) }
     val shellyQuote = GameCatalog.shellyLobbyQuotes[quoteIdx % GameCatalog.shellyLobbyQuotes.size]
+    val endingReady = saveData.canTriggerShellyEnding() && !saveData.storyEndingSeen
+    val digReadyNow = saveData.digUnlocked && System.currentTimeMillis() >= saveData.nextDigAvailableMs
 
     Box(
         modifier = Modifier
@@ -199,13 +204,83 @@ fun HomeScreen(
                 // Interactive Shelly (Dandy's World inspired fossil-shell shopkeeper) dialogue row!
                 ShellyDialogueRow(
                     quote = shellyQuote,
-                    label = "SHELLY • TOQUE PRA CONVERSAR",
-                    avatarSize = 58.dp,
+                    label = if (saveData.storyEndingSeen) "SHELLY • DO FUTURO" else "SHELLY • TOQUE PRA CONVERSAR",
+                    avatarSize = 54.dp,
                     onClick = { quoteIdx++ },
                     modifier = Modifier
                         .fillMaxWidth()
                         .testTag("shelly_lobby_card"),
                 )
+
+                // Shelly's Future Story / Fossil Excavation Entry Banner
+                Surface(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .clickable {
+                            when {
+                                endingReady -> onNavigate(AppScreen.STORY_ENDING)
+                                saveData.digUnlocked -> onNavigate(AppScreen.DIG)
+                                else -> onNavigate(AppScreen.DIG)
+                            }
+                        }
+                        .testTag("shelly_story_dig_banner"),
+                    shape = RoundedCornerShape(14.dp),
+                    color = when {
+                        endingReady -> AmberGold.copy(alpha = 0.24f)
+                        digReadyNow -> DinoEmerald.copy(alpha = 0.20f)
+                        else -> CardSlate
+                    },
+                    border = BorderStroke(
+                        width = if (endingReady || digReadyNow) 2.dp else 1.dp,
+                        color = when {
+                            endingReady -> AmberGold
+                            digReadyNow -> DinoEmerald
+                            else -> EpicViolet.copy(alpha = 0.65f)
+                        },
+                    ),
+                ) {
+                    Row(
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            imageVector = if (saveData.digUnlocked) Icons.Filled.Construction else Icons.Filled.AutoAwesome,
+                            contentDescription = null,
+                            tint = when {
+                                endingReady -> AmberGold
+                                digReadyNow -> DinoEmerald
+                                else -> EpicViolet
+                            },
+                            modifier = Modifier.size(20.dp),
+                        )
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = when {
+                                    endingReady -> "VER FINAL DA SHELLY!"
+                                    saveData.digUnlocked && digReadyNow -> "ESCAVAÇÃO PRONTA!"
+                                    saveData.digUnlocked -> "ESCAVAÇÃO DE FÓSSEIS"
+                                    else -> "SEGREDO DA SHELLY"
+                                },
+                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp),
+                                color = if (endingReady) AmberGold else if (digReadyNow) DinoEmerald else CreamText,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = when {
+                                    endingReady -> "Toque para ver a história e ganhar +1 Moeda!"
+                                    saveData.digUnlocked -> "Fósseis ${saveData.collectedFossils.size}/${GameCatalog.fossils.size} • Moedas: ${saveData.fossilCoins}"
+                                    else -> "Dinos ${saveData.unlockedSkins.size}/${GameCatalog.skins.size} • Clássico ${saveData.classicMaxDistance}m/1m • Caos ${saveData.maxDistance}m/1m"
+                                },
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                color = MutedSand,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                            )
+                        }
+                    }
+                }
             }
 
             // RIGHT PANEL: Audio/Stats + Difficulty + Giant PLAY + 2x2 Menu Tiles
@@ -284,25 +359,61 @@ fun HomeScreen(
                     }
                 }
 
-                // Primary Giant PLAY Button
-                Button(
-                    onClick = onPlay,
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(58.dp)
-                        .testTag("play_button"),
-                    shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = SolarOrange, contentColor = ObsidianNight),
+                // Primary Launch Buttons: Chaos/Difficulty + Classic Mode side-by-side
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(30.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text(
-                        text = stringResource(R.string.btn_play),
-                        style = MaterialTheme.typography.headlineMedium.copy(
-                            fontWeight = FontWeight.Bold,
-                            letterSpacing = 1.6.sp,
-                        ),
-                    )
+                    Button(
+                        onClick = onPlay,
+                        modifier = Modifier
+                            .weight(1.35f)
+                            .height(56.dp)
+                            .testTag("play_button"),
+                        shape = RoundedCornerShape(16.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = SolarOrange, contentColor = ObsidianNight),
+                    ) {
+                        Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(26.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text(
+                            text = stringResource(R.string.btn_play),
+                            style = MaterialTheme.typography.titleLarge.copy(
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = 1.sp,
+                            ),
+                            maxLines = 1,
+                        )
+                    }
+                    Surface(
+                        modifier = Modifier
+                            .weight(0.95f)
+                            .height(56.dp)
+                            .clip(RoundedCornerShape(16.dp))
+                            .clickable { onPlayClassic() }
+                            .testTag("play_classic_button"),
+                        shape = RoundedCornerShape(16.dp),
+                        color = CyanDash.copy(alpha = 0.20f),
+                        border = BorderStroke(2.dp, CyanDash),
+                    ) {
+                        Column(
+                            modifier = Modifier.fillMaxSize().padding(horizontal = 6.dp),
+                            verticalArrangement = Arrangement.Center,
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                        ) {
+                            Text(
+                                text = "CLÁSSICO",
+                                style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp, fontWeight = FontWeight.Bold),
+                                color = CyanDash,
+                                maxLines = 1,
+                            )
+                            Text(
+                                text = "${saveData.classicMaxDistance}m • só pulo",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                color = CreamText,
+                                maxLines = 1,
+                            )
+                        }
+                    }
                 }
 
                 // 2x2 Navigation Grid

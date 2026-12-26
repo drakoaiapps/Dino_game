@@ -67,6 +67,7 @@ import com.example.game.CardDef
 import com.example.game.GameCanvas
 import com.example.game.GameEngine
 import com.example.game.GameHudState
+import com.example.game.GameMode
 import com.example.game.GamePhase
 import com.example.game.TutorialStep
 import com.example.game.WorldEventType
@@ -109,6 +110,7 @@ fun GameScreen(
     val hudBg = ObsidianNight.copy(alpha = 0.72f)
     val hudBorder = AmberGold.copy(alpha = 0.42f)
     var lastTapUpTime by remember { mutableLongStateOf(0L) }
+    val isClassic = hud.mode == GameMode.CLASSIC
     val dashReady = hud.dashCooldownSeconds <= 0.02f
     val dashLabel = when {
         dashReady && hud.superNovaReady -> "NOVA PRONTA"
@@ -288,76 +290,91 @@ fun GameScreen(
                     }
                 }
 
-                // Right: Prominent Dash Cooldown Timer Badge + Fury Bar + Pause
+                // Right: Classic pill OR Dash Cooldown Timer Badge + Fury Bar + Pause
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
-                    Surface(
-                        color = if (dashReady) (if (hud.superNovaReady) AmberGold.copy(alpha = 0.22f) else CyanDash.copy(alpha = 0.20f)) else hudBg,
-                        border = BorderStroke(
-                            1.5.dp,
-                            if (dashReady) (if (hud.superNovaReady) AmberGold else CyanDash) else CardBorder,
-                        ),
-                        shape = RoundedCornerShape(10.dp),
-                        modifier = Modifier.testTag("dash_cooldown_badge"),
-                    ) {
-                        Column(
-                            horizontalAlignment = Alignment.CenterHorizontally,
-                            modifier = Modifier
-                                .width(104.dp)
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
+                    if (isClassic) {
+                        Surface(
+                            color = CyanDash.copy(alpha = 0.22f),
+                            border = BorderStroke(1.5.dp, CyanDash),
+                            shape = RoundedCornerShape(10.dp),
                         ) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                            Text(
+                                text = "MODO CLÁSSICO",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                color = CyanDash,
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 6.dp),
+                            )
+                        }
+                    } else {
+                        Surface(
+                            color = if (dashReady) (if (hud.superNovaReady) AmberGold.copy(alpha = 0.22f) else CyanDash.copy(alpha = 0.20f)) else hudBg,
+                            border = BorderStroke(
+                                1.5.dp,
+                                if (dashReady) (if (hud.superNovaReady) AmberGold else CyanDash) else CardBorder,
+                            ),
+                            shape = RoundedCornerShape(10.dp),
+                            modifier = Modifier.testTag("dash_cooldown_badge"),
+                        ) {
+                            Column(
+                                horizontalAlignment = Alignment.CenterHorizontally,
+                                modifier = Modifier
+                                    .width(104.dp)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp),
                             ) {
-                                Icon(
-                                    Icons.Filled.Bolt,
-                                    contentDescription = "Recarga do Dash",
-                                    tint = if (dashReady) (if (hud.superNovaReady) AmberGold else CyanDash) else MutedSand,
-                                    modifier = Modifier.size(13.dp),
-                                )
-                                Text(
-                                    text = dashLabel,
-                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
-                                    color = if (dashReady) (if (hud.superNovaReady) AmberGold else CyanDash) else CreamText,
-                                    maxLines = 1,
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Bolt,
+                                        contentDescription = "Recarga do Dash",
+                                        tint = if (dashReady) (if (hud.superNovaReady) AmberGold else CyanDash) else MutedSand,
+                                        modifier = Modifier.size(13.dp),
+                                    )
+                                    Text(
+                                        text = dashLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                        color = if (dashReady) (if (hud.superNovaReady) AmberGold else CyanDash) else CreamText,
+                                        maxLines = 1,
+                                    )
+                                }
+                                Spacer(Modifier.height(2.dp))
+                                LinearProgressIndicator(
+                                    progress = { hud.dashCooldownProgress },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .height(5.dp)
+                                        .clip(RoundedCornerShape(999.dp)),
+                                    color = if (dashReady) (if (hud.superNovaReady) AmberGold else CyanDash) else SolarOrange,
+                                    trackColor = CreamText.copy(alpha = 0.16f),
                                 )
                             }
+                        }
+
+                        // Compact Fury meter
+                        Column(
+                            horizontalAlignment = Alignment.End,
+                            modifier = Modifier.width(86.dp),
+                        ) {
+                            Text(
+                                text = if (hud.isOverdrive) "FÚRIA!" else "FÚRIA ${(hud.furyProgress * 100).toInt()}%",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                color = if (hud.isOverdrive) AmberGold else CreamText,
+                            )
                             Spacer(Modifier.height(2.dp))
                             LinearProgressIndicator(
-                                progress = { hud.dashCooldownProgress },
+                                progress = { hud.furyProgress },
                                 modifier = Modifier
                                     .fillMaxWidth()
                                     .height(5.dp)
                                     .clip(RoundedCornerShape(999.dp)),
-                                color = if (dashReady) (if (hud.superNovaReady) AmberGold else CyanDash) else SolarOrange,
-                                trackColor = CreamText.copy(alpha = 0.16f),
+                                color = if (hud.isOverdrive) AmberGold else SolarOrange,
+                                trackColor = CreamText.copy(alpha = 0.2f),
                             )
                         }
-                    }
-
-                    // Compact Fury meter
-                    Column(
-                        horizontalAlignment = Alignment.End,
-                        modifier = Modifier.width(86.dp),
-                    ) {
-                        Text(
-                            text = if (hud.isOverdrive) "FÚRIA!" else "FÚRIA ${(hud.furyProgress * 100).toInt()}%",
-                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
-                            color = if (hud.isOverdrive) AmberGold else CreamText,
-                        )
-                        Spacer(Modifier.height(2.dp))
-                        LinearProgressIndicator(
-                            progress = { hud.furyProgress },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .height(5.dp)
-                                .clip(RoundedCornerShape(999.dp)),
-                            color = if (hud.isOverdrive) AmberGold else SolarOrange,
-                            trackColor = CreamText.copy(alpha = 0.2f),
-                        )
                     }
 
                     Surface(
@@ -381,8 +398,8 @@ fun GameScreen(
 
             Spacer(Modifier.height(6.dp))
 
-            // Boss HP bar OR sleek biome & distance-to-boss bar
-            if (hud.bossActive) {
+            // Boss HP bar OR sleek biome & distance-to-boss bar (hidden in Classic!)
+            if (!isClassic && hud.bossActive) {
                 Surface(
                     color = hudBg,
                     border = BorderStroke(2.dp, LavaCrimson),
@@ -420,7 +437,7 @@ fun GameScreen(
                         )
                     }
                 }
-            } else {
+            } else if (!isClassic) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth(0.45f)
@@ -758,22 +775,33 @@ fun GameScreen(
                                 color = AmberGold,
                             )
                             Spacer(Modifier.height(10.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                SummaryStat("ÂMBAR", "+${hud.amberEarned}", Modifier.weight(1f))
-                                SummaryStat("DIST.", "${hud.distanceMeters}m", Modifier.weight(1f))
-                                SummaryStat("CHEFES", "${hud.bossesDefeated}", Modifier.weight(1f))
-                            }
-                            Spacer(Modifier.height(6.dp))
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                            ) {
-                                SummaryStat("COMBO", "x${hud.maxCombo}", Modifier.weight(1f))
-                                SummaryStat("ESQUIVAS", "${hud.runDucks}", Modifier.weight(1f))
-                                SummaryStat("PARRIES", "${hud.runParries}", Modifier.weight(1f))
+                            if (isClassic) {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    SummaryStat("ÂMBAR", "+${hud.amberEarned}", Modifier.weight(1f))
+                                    SummaryStat("DIST. CLÁSS.", "${hud.distanceMeters}m", Modifier.weight(1f))
+                                    SummaryStat("VEL. MÁX", "${hud.speedKmh} km/h", Modifier.weight(1f))
+                                }
+                            } else {
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    SummaryStat("ÂMBAR", "+${hud.amberEarned}", Modifier.weight(1f))
+                                    SummaryStat("DIST.", "${hud.distanceMeters}m", Modifier.weight(1f))
+                                    SummaryStat("CHEFES", "${hud.bossesDefeated}", Modifier.weight(1f))
+                                }
+                                Spacer(Modifier.height(6.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    SummaryStat("COMBO", "x${hud.maxCombo}", Modifier.weight(1f))
+                                    SummaryStat("ESQUIVAS", "${hud.runDucks}", Modifier.weight(1f))
+                                    SummaryStat("PARRIES", "${hud.runParries}", Modifier.weight(1f))
+                                }
                             }
                         }
 

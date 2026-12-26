@@ -10,11 +10,13 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.game.AppScreen
 import com.example.game.GameViewModel
 import com.example.ui.CardsScreen
+import com.example.ui.DigScreen
 import com.example.ui.DinosScreen
 import com.example.ui.GameScreen
 import com.example.ui.HomeScreen
 import com.example.ui.MissionsScreen
 import com.example.ui.ShopScreen
+import com.example.ui.StoryEndingScreen
 import com.example.ui.theme.DinoCaosTheme
 
 class MainActivity : ComponentActivity() {
@@ -36,6 +38,7 @@ class MainActivity : ComponentActivity() {
                         selectedDifficulty = selectedDiff,
                         onSelectDifficulty = viewModel::selectDifficulty,
                         onPlay = viewModel::startRun,
+                        onPlayClassic = viewModel::startClassicRun,
                         onNavigate = viewModel::openScreen,
                         onToggleSound = viewModel::toggleSound,
                         onToggleHaptics = viewModel::toggleHaptics,
@@ -50,7 +53,7 @@ class MainActivity : ComponentActivity() {
                         onDash = viewModel::onDash,
                         onPause = viewModel::pauseGame,
                         onResume = viewModel::resumeGame,
-                        onRetry = viewModel::startRun,
+                        onRetry = viewModel::retryRun,
                         onPickCard = viewModel::pickCard,
                         onSkipTutorial = viewModel::skipTutorial,
                         onBackToMenu = { viewModel.openScreen(AppScreen.MENU) },
@@ -70,12 +73,27 @@ class MainActivity : ComponentActivity() {
                     AppScreen.DINOS -> DinosScreen(
                         saveData = saveData,
                         onUnlockOrSelect = viewModel::unlockOrSelectSkin,
+                        onUnlockOrSelectVisualSkin = viewModel::unlockOrSelectVisualSkin,
                         onBack = { viewModel.openScreen(AppScreen.MENU) },
                     )
 
                     AppScreen.MISSIONS -> MissionsScreen(
                         saveData = saveData,
                         onClaim = viewModel::claimMission,
+                        onBack = { viewModel.openScreen(AppScreen.MENU) },
+                    )
+
+                    AppScreen.DIG -> DigScreen(
+                        saveData = saveData,
+                        onPerformDig = viewModel::performDig,
+                        onPebbleAmber = viewModel::awardDigPebbleAmber,
+                        onBack = { viewModel.openScreen(AppScreen.MENU) },
+                        onWatchEnding = { viewModel.openScreen(AppScreen.STORY_ENDING) },
+                    )
+
+                    AppScreen.STORY_ENDING -> StoryEndingScreen(
+                        alreadySeen = saveData.storyEndingSeen,
+                        onFinish = viewModel::completeShellyEnding,
                         onBack = { viewModel.openScreen(AppScreen.MENU) },
                     )
                 }

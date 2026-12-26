@@ -9,6 +9,13 @@ enum class AppScreen {
     SHOP,
     DINOS,
     MISSIONS,
+    DIG,
+    STORY_ENDING,
+}
+
+enum class GameMode(val label: String) {
+    CHAOS("CAOS / DIFICULDADE"),
+    CLASSIC("CLÁSSICO"),
 }
 
 enum class GamePhase {
@@ -209,7 +216,6 @@ enum class CardId {
     SABER_NOVA,
     PHOENIX_REVIVE,
     REX_SOVEREIGNTY,
-    // 14 New Cards!
     LUMBERJACK_DASH,
     SHELTER_BUNKER,
     QUAKE_ABSORBER,
@@ -224,6 +230,11 @@ enum class CardId {
     GREED_ECLIPSE,
     IRON_SCALES,
     CATACLYSM_NOVA,
+    // 4 Secret Cards unlocked via Shelly's Fossil Dig Minigame!
+    SHELLY_CHRONO,
+    FOSSIL_ECHO,
+    FUTURE_SHIELD,
+    QUANTUM_DASH,
 }
 
 data class CardDef(
@@ -234,22 +245,44 @@ data class CardDef(
     val statText: String,
     val rarity: CardRarity,
     val maxStacks: Int = 5,
+    val secretFromDig: Boolean = false,
 )
+
+enum class DinoBodyShape {
+    THEROPOD,
+    DRAKOBLOXXER,
+    TRICERATOPS,
+    BRACHIOSAURUS,
+    STEGOSAURUS,
+    SPINOSAURUS,
+    ANKYLOSAURUS,
+    PARASAUROLOPHUS,
+    CARNOTAURUS,
+    THERIZINOSAURUS,
+    PACHYCEPHALOSAURUS,
+    ALLOSAURUS,
+}
 
 enum class DinoSkinId {
     REXI,
     DRAKOBLOXXER,
     VELOCE,
-    BRACHI,
-    ASTRO,
     TRICERA_STEEL,
+    BRACHI,
     STEGO_SOLAR,
     SPINO_THUNDER,
+    ANKYLO_IRON,
+    PARA_ECHO,
+    CARNO_BLAZE,
+    THERI_CLAW,
+    PACHY_RAM,
+    ASTRO,
 }
 
 data class DinoSkin(
     val id: DinoSkinId,
     val name: String,
+    val speciesLabel: String,
     val title: String,
     val perkLabel: String,
     val cost: Int,
@@ -257,6 +290,7 @@ data class DinoSkin(
     val secondary: Color,
     val belly: Color,
     val accent: Color,
+    val bodyShape: DinoBodyShape = DinoBodyShape.THEROPOD,
     val starterCard: CardId? = null,
     val bonusStarterCard: CardId? = null,
     val amberBonus: Float = 0f,
@@ -267,6 +301,54 @@ data class DinoSkin(
     val hasSail: Boolean = false,
     val hasPlates: Boolean = false,
 )
+
+enum class VisualSkinId {
+    ORIGINAL,
+    GOLDEN_AMBER,
+    NEON_CYBER,
+    ARCTIC_FROST,
+    EMERALD_TOXIC,
+    MAGMA_CORE,
+    FOSSIL_BONE,
+    GALAXY_FUTURE,
+}
+
+data class VisualSkinDef(
+    val id: VisualSkinId,
+    val name: String,
+    val subtitle: String,
+    val cost: Int,
+    val digOnly: Boolean,
+    val primaryOverride: Color?,
+    val secondaryOverride: Color?,
+    val bellyOverride: Color?,
+    val accentOverride: Color?,
+    val outlineOverride: Color? = null,
+    val previewColor: Color,
+)
+
+data class FossilDef(
+    val id: String,
+    val name: String,
+    val era: String,
+    val description: String,
+    val color: Color,
+    val duplicateAmber: Int,
+)
+
+data class StorySlide(
+    val speaker: String,
+    val title: String,
+    val text: String,
+    val isFutureScene: Boolean = false,
+)
+
+sealed class DigReward {
+    data class FossilFound(val fossil: FossilDef, val isDuplicate: Boolean, val bonusAmber: Int) : DigReward()
+    data class SecretCardFound(val card: CardDef) : DigReward()
+    data class SkinFound(val skin: VisualSkinDef) : DigReward()
+    data class AmberTreasure(val amount: Int) : DigReward()
+}
 
 enum class UpgradeId {
     VITALITY,
@@ -311,11 +393,15 @@ data class PlayerSaveData(
     val bestScoreNormal: Int = 0,
     val bestScoreHard: Int = 0,
     val bestScoreChaos: Int = 0,
+    val classicBestScore: Int = 0,
+    val classicMaxDistance: Int = 0,
     val maxDistance: Int = 0,
     val totalBossesDefeated: Int = 0,
     val totalRuns: Int = 0,
     val unlockedSkins: Set<DinoSkinId> = setOf(DinoSkinId.REXI),
     val selectedSkin: DinoSkinId = DinoSkinId.REXI,
+    val unlockedVisualSkins: Set<VisualSkinId> = setOf(VisualSkinId.ORIGINAL),
+    val selectedVisualSkin: VisualSkinId = VisualSkinId.ORIGINAL,
     val upgradeLevels: Map<UpgradeId, Int> = emptyMap(),
     val discoveredCards: Set<CardId> = setOf(CardId.DOUBLE_JUMP_PLUS, CardId.WIND_BOOTS, CardId.AMBER_MAGNET),
     val missionProgress: Map<String, Int> = emptyMap(),
@@ -323,7 +409,18 @@ data class PlayerSaveData(
     val soundEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
     val tutorialCompleted: Boolean = false,
-)
+    // Shelly's Future Story & Fossil Dig Minigame state
+    val storyEndingSeen: Boolean = false,
+    val digUnlocked: Boolean = false,
+    val fossilCoins: Int = 0,
+    val nextDigAvailableMs: Long = 0L,
+    val collectedFossils: Set<String> = emptySet(),
+    val totalDigs: Int = 0,
+) {
+    fun allDinosUnlocked(): Boolean = GameCatalog.skins.all { it.id in unlockedSkins }
+    fun canTriggerShellyEnding(): Boolean =
+        allDinosUnlocked() && classicMaxDistance >= 1 && maxDistance >= 1
+}
 
 enum class WorldEventType(
     val title: String,
@@ -387,9 +484,9 @@ enum class BossType(
     ),
     DRAKOBLOXXER(
         displayName = "DRAKOBLOXXER",
-        subtitle = "Fera de Blocos Carmesim",
-        primaryColor = Color(0xFF28191D),
-        accentColor = Color(0xFFFF3D5E),
+        subtitle = "Dragão Clássico de Blocos",
+        primaryColor = Color(0xFFE02B2B),
+        accentColor = Color(0xFFFFBE2E),
         baseHp = 185f,
     ),
     PTERO_STORM(
@@ -432,26 +529,26 @@ enum class BossType(
 enum class ObstacleKind {
     CACTUS_SMALL,
     CACTUS_TALL,
-    CRACKED_ROCK,    // Smashable by Dash or Slam!
-    TREE_TRUNK,      // Massive unjumpable wall of giant ancient trees — MUST smash with DASH!
-    FALLING_LOG,     // Suspended low branch — DUCK under!
-    SPIKE_ARCH,      // Long low barrier — HOLD DUCK underneath!
-    SHELTER_ARCH,    // Safe stone shelter — HOLD DUCK inside during Sandstorm/Earthquake!
-    TAR_PIT,         // Bubbling tar patch — jump over or dash across!
-    BOUNCY_MUSHROOM, // Launches Dino high into amber sky & restores air jump!
-    LOW_PTERO,       // Duck under!
-    HIGH_PTERO,      // Stay low or jump carefully
-    LASER_GATE,      // High glowing beam — must duck!
-    SHOCK_WAVE,      // Low ground wave — jump over!
-    STORM_ROCK,      // Horizontal rock gust during Tempestade de Pedras — duck in SHELTER_ARCH!
-    GROUND_CRACK,    // Earthquake fissure — jump over!
+    CRACKED_ROCK,
+    TREE_TRUNK,
+    FALLING_LOG,
+    SPIKE_ARCH,
+    SHELTER_ARCH,
+    TAR_PIT,
+    BOUNCY_MUSHROOM,
+    LOW_PTERO,
+    HIGH_PTERO,
+    LASER_GATE,
+    SHOCK_WAVE,
+    STORM_ROCK,
+    GROUND_CRACK,
 }
 
 data class Obstacle(
     val id: Long,
     val kind: ObstacleKind,
     var x: Float,
-    var y: Float, // Bottom-relative offset from ground (0 = on ground)
+    var y: Float,
     val width: Float,
     val height: Float,
     val destructible: Boolean = false,
@@ -463,18 +560,18 @@ data class Obstacle(
 )
 
 enum class ProjectileKind {
-    BOSS_ORB_PARRY, // Glowing cyan/gold orb — Dash or Slam or Hit while Fury to reflect!
-    BOSS_FIREBALL,  // Dodge it (jump)
-    PLAYER_BOLT,    // Reflected orb or card bolt flying toward boss!
-    PLAYER_COMET,   // Homing comet from Ancestral Comet card
-    FIRE_EMBER,     // From Fire Trail card
+    BOSS_ORB_PARRY,
+    BOSS_FIREBALL,
+    PLAYER_BOLT,
+    PLAYER_COMET,
+    FIRE_EMBER,
 }
 
 data class Projectile(
     val id: Long,
     val kind: ProjectileKind,
     var x: Float,
-    var y: Float, // height above ground
+    var y: Float,
     var vx: Float,
     var vy: Float,
     val radius: Float,
@@ -493,7 +590,7 @@ data class Pickup(
     val id: Long,
     val kind: PickupKind,
     var x: Float,
-    var y: Float, // height above ground
+    var y: Float,
     val value: Int,
     var collected: Boolean = false,
     var bobPhase: Float = 0f,
@@ -501,7 +598,7 @@ data class Pickup(
 
 data class Particle(
     var x: Float,
-    var y: Float, // world y above ground
+    var y: Float,
     var vx: Float,
     var vy: Float,
     var size: Float,
@@ -545,8 +642,8 @@ data class BossState(
     val level: Int,
     var hp: Float,
     val maxHp: Float,
-    var x: Float, // normalized horizontal target position (0..1)
-    var y: Float, // offset above ground
+    var x: Float,
+    var y: Float,
     var attackCooldown: Float = 1.6f,
     var telegraphTimer: Float = 0f,
     var pendingAttack: BossAttack = BossAttack.NONE,
@@ -570,6 +667,7 @@ enum class BossAttack {
 
 data class GameHudState(
     val phase: GamePhase = GamePhase.IDLE,
+    val mode: GameMode = GameMode.CHAOS,
     val difficulty: Difficulty = Difficulty.NORMAL,
     val biome: Biome = Biome.DESERT,
     val score: Int = 0,
@@ -581,16 +679,16 @@ data class GameHudState(
     val maxHearts: Int = 3,
     val shieldReady: Boolean = false,
     val shieldRechargeProgress: Float = 0f,
-    val furyProgress: Float = 0f, // 0..1
+    val furyProgress: Float = 0f,
     val isOverdrive: Boolean = false,
-    val dashCooldownProgress: Float = 1f, // 1 = ready
+    val dashCooldownProgress: Float = 1f,
     val dashCooldownSeconds: Float = 0f,
     val dashCharges: Int = 0,
     val superNovaReady: Boolean = false,
     val phoenixAvailable: Boolean = false,
     val ghostReady: Boolean = false,
     val bossesDefeated: Int = 0,
-    val bossProgress: Float = 0f, // 0..1 until next boss
+    val bossProgress: Float = 0f,
     val bossActive: Boolean = false,
     val bossName: String = "",
     val bossSubtitle: String = "",
@@ -615,5 +713,5 @@ data class GameHudState(
     val isSheltered: Boolean = false,
     val tutorialStep: TutorialStep = TutorialStep.NONE,
     val activeCardsCount: Int = 0,
-    val frameTick: Long = 0L, // bumps to redraw Canvas smoothly
+    val frameTick: Long = 0L,
 )

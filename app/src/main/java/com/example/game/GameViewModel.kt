@@ -11,6 +11,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import kotlin.math.max
+import kotlin.random.Random
 
 class GameViewModel(application: Application) : AndroidViewModel(application) {
     private val repo = DinoRepository(application)
@@ -67,12 +68,41 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startRun() {
         val save = _saveData.value
-        engine.startRun(_selectedDifficulty.value, save, playTutorial = !save.tutorialCompleted)
+        engine.startRun(
+            selectedDifficulty = _selectedDifficulty.value,
+            save = save,
+            playTutorial = !save.tutorialCompleted,
+            selectedMode = GameMode.CHAOS,
+        )
         _screen.value = AppScreen.PLAYING
     }
 
+    fun startClassicRun() {
+        val save = _saveData.value
+        engine.startRun(
+            selectedDifficulty = Difficulty.NORMAL,
+            save = save,
+            playTutorial = false,
+            selectedMode = GameMode.CLASSIC,
+        )
+        _screen.value = AppScreen.PLAYING
+    }
+
+    fun retryRun() {
+        if (engine.mode == GameMode.CLASSIC) {
+            startClassicRun()
+        } else {
+            startRun()
+        }
+    }
+
     fun startTutorial() {
-        engine.startRun(_selectedDifficulty.value, _saveData.value, playTutorial = true)
+        engine.startRun(
+            selectedDifficulty = _selectedDifficulty.value,
+            save = _saveData.value,
+            playTutorial = true,
+            selectedMode = GameMode.CHAOS,
+        )
         _screen.value = AppScreen.PLAYING
     }
 
@@ -145,6 +175,135 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun unlockOrSelectVisualSkin(skin: VisualSkinDef) {
+        val current = _saveData.value
+        if (skin.id in current.unlockedVisualSkins) {
+            val updated = current.copy(selectedVisualSkin = skin.id)
+            _saveData.value = updated
+            repo.save(updated)
+            sound.playAmber(5)
+        } else if (!skin.digOnly && current.amber >= skin.cost) {
+            val updated = current.copy(
+                amber = current.amber - skin.cost,
+                unlockedVisualSkins = current.unlockedVisualSkins + skin.id,
+                selectedVisualSkin = skin.id,
+            )
+            _saveData.value = updated
+            repo.save(updated)
+            sound.playCardPick()
+        }
+    }
+
+    fun completeShellyEnding() {
+        val current = _saveData.value
+        if (!current.storyEndingSeen) {
+            val updated = current.copy(
+                storyEndingSeen = true,
+                digUnlocked = true,
+                fossilCoins = current.fossilCoins + 1,
+                nextDigAvailableMs = 0L, // First dig immediately ready!
+            )
+            _saveData.value = updated
+            repo.save(updated)
+            sound.playBossDefeat()
+        }
+        _screen.value = AppScreen.DIG
+    }
+
+    /**
+     * Executes a Fossil Excavation reward roll.
+     * NOTE: bonusAmberFromMinigame comes strictly from the fun timing challenge
+     * and does NOT affect rare drop odds!
+     */
+    fun performDig(useFossilCoin: Boolean, bonusAmberFromMinigame: Int): DigReward? {
+        val current = _saveData.value
+        val now = System.currentTimeMillis()
+        val timerReady = now >= current.nextDigAvailableMs
+
+        val consumeCoin = when {
+            timerReady && !useFossilCoin -> false
+            useFossilCoin && current.fossilCoins > 0 -> true
+            timerReady -> false
+            else -> return null
+        }
+
+        val unownedDigSkins = GameCatalog.digOnlySkins.filter { it.id !in current.unlockedVisualSkins }
+        val undiscoveredSecretCards = GameCatalog.secretDigCards.filter { it.id !in current.discoveredCards }
+        val missingFossils = GameCatalog.fossils.filter { it.id !in current.collectedFossils }
+
+        // Independent fixed rarity roll (never modified by timing minigame!)
+        val roll = Random.nextInt(100)
+        val reward: DigReward = when {
+            roll < 18 && unownedDigSkins.isNotEmpty() -> {
+                DigReward.SkinFound(unownedDigSkins.random())
+            }
+            roll < 36 && undiscoveredSecretCards.isNotEmpty() -> {
+                DigReward.SecretCardFound(undiscoveredSecretCards.random())
+            }
+            roll < 78 -> {
+                val chosenFossil = if (missingFossils.isNotEmpty() && Random.nextFloat() < 0.72f) {
+                    missingFossils.random()
+                } else {
+                    GameCatalog.fossils.random()
+                }
+                val isDup = chosenFossil.id in current.collectedFossils
+                DigReward.FossilFound(
+                    fossil = chosenFossil,
+                    isDuplicate = isDup,
+                    bonusAmber = if (isDup) chosenFossil.duplicateAmber else 25,
+                )
+            }
+            else -> {
+                DigReward.AmberTreasure(55 + Random.nextInt(41))
+            }
+        }
+
+        var nextAmber = current.amber + bonusAmberFromMinigame.coerceAtLeast(0)
+        var nextVisualSkins = current.unlockedVisualSkins
+        var nextCards = current.discoveredCards
+        var nextFossils = current.collectedFossils
+
+        when (reward) {
+            is DigReward.SkinFound -> {
+                nextVisualSkins = nextVisualSkins + reward.skin.id
+            }
+            is DigReward.SecretCardFound -> {
+                nextCards = nextCards + reward.card.id
+            }
+            is DigReward.FossilFound -> {
+                nextFossils = nextFossils + reward.fossil.id
+                nextAmber += reward.bonusAmber
+            }
+            is DigReward.AmberTreasure -> {
+                nextAmber += reward.amount
+            }
+        }
+
+        val updated = current.copy(
+            amber = nextAmber,
+            unlockedVisualSkins = nextVisualSkins,
+            discoveredCards = nextCards,
+            collectedFossils = nextFossils,
+            fossilCoins = if (consumeCoin) (current.fossilCoins - 1).coerceAtLeast(0) else current.fossilCoins,
+            nextDigAvailableMs = if (consumeCoin) current.nextDigAvailableMs else now + GameCatalog.DIG_COOLDOWN_MS,
+            totalDigs = current.totalDigs + 1,
+        )
+        _saveData.value = updated
+        repo.save(updated)
+        sound.playBossDefeat()
+        return reward
+    }
+
+    fun awardDigPebbleAmber(amount: Int) {
+        if (amount <= 0) return
+        _saveData.update {
+            val updated = it.copy(amber = it.amber + amount)
+            repo.save(updated)
+            updated
+        }
+        sound.playAmber(3)
+    }
+
     fun claimMission(mission: MissionDef) {
         val current = _saveData.value
         if (mission.id in current.claimedMissions) return
@@ -169,6 +328,19 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun handleRunFinished(hud: GameHudState, discovered: Set<CardId>) {
         val current = _saveData.value
+
+        if (hud.mode == GameMode.CLASSIC) {
+            val updated = current.copy(
+                amber = current.amber + hud.amberEarned,
+                classicBestScore = max(current.classicBestScore, hud.score),
+                classicMaxDistance = max(current.classicMaxDistance, hud.distanceMeters),
+                totalRuns = current.totalRuns + 1,
+            )
+            _saveData.value = updated
+            repo.save(updated)
+            return
+        }
+
         val nextProgress = current.missionProgress.toMutableMap()
         val newlyCompleted = mutableListOf<MissionDef>()
 

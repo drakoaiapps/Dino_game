@@ -86,6 +86,10 @@ fun cardIcon(id: CardId): ImageVector = when (id) {
     CardId.GREED_ECLIPSE -> Icons.Rounded.Diamond
     CardId.IRON_SCALES -> Icons.Filled.Shield
     CardId.CATACLYSM_NOVA -> Icons.Filled.Whatshot
+    CardId.SHELLY_CHRONO -> Icons.Filled.Speed
+    CardId.FOSSIL_ECHO -> Icons.Filled.AutoAwesome
+    CardId.FUTURE_SHIELD -> Icons.Filled.Shield
+    CardId.QUANTUM_DASH -> Icons.Filled.DoubleArrow
 }
 
 @Composable
@@ -135,13 +139,18 @@ fun RogueliteCardItem(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Surface(
-                        color = accent.copy(alpha = 0.2f),
+                        color = if (card.secretFromDig && discovered) Color(0xFFFFC93C).copy(alpha = 0.25f) else accent.copy(alpha = 0.2f),
                         shape = RoundedCornerShape(999.dp),
                     ) {
                         Text(
-                            text = if (discovered) card.rarity.label else "BLOQUEADA",
+                            text = when {
+                                !discovered && card.secretFromDig -> "SECRETA • ESCAVAÇÃO"
+                                !discovered -> "BLOQUEADA"
+                                card.secretFromDig -> "SECRETA • ${card.rarity.label}"
+                                else -> card.rarity.label
+                            },
                             style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
-                            color = accent,
+                            color = if (card.secretFromDig) Color(0xFFFFC93C) else accent,
                             modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
                         )
                     }

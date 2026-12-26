@@ -74,6 +74,8 @@ import com.example.game.LabUpgrade
 import com.example.game.MissionDef
 import com.example.game.PlayerSaveData
 import com.example.game.UpgradeId
+import com.example.game.VisualSkinDef
+import com.example.game.VisualSkinId
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CardSlate
@@ -438,19 +440,99 @@ fun ShopScreen(
 fun DinosScreen(
     saveData: PlayerSaveData,
     onUnlockOrSelect: (DinoSkin) -> Unit,
+    onUnlockOrSelectVisualSkin: (VisualSkinDef) -> Unit = {},
     onBack: () -> Unit,
 ) {
+    val activeVisual = GameCatalog.visualSkinMap[saveData.selectedVisualSkin]?.takeIf { it.id != VisualSkinId.ORIGINAL }
+
     SubScreenScaffold(
-        title = "DINOS",
-        subtitle = "Cada espécie tem uma vantagem única",
+        title = "DINOS & SKINS",
+        subtitle = "${saveData.unlockedSkins.size}/${GameCatalog.skins.size} espécies • ${saveData.unlockedVisualSkins.size}/${GameCatalog.visualSkins.size} skins",
         amber = saveData.amber,
         onBack = onBack,
     ) {
         LazyColumn(
             modifier = Modifier.fillMaxSize(),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 10.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
+            // Horizontal Cosmetic Skins Bar (previewed live on ALL 13 dinosaurs!)
+            item {
+                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        text = "SKINS (USE EM QUALQUER DINO)",
+                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold, letterSpacing = 0.8.sp),
+                        color = AmberGold,
+                    )
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        GameCatalog.visualSkins.forEach { vs ->
+                            val owned = vs.id in saveData.unlockedVisualSkins
+                            val eq = vs.id == saveData.selectedVisualSkin
+                            val canBuy = !vs.digOnly && saveData.amber >= vs.cost
+                            Surface(
+                                modifier = Modifier
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .clickable(enabled = owned || canBuy) { onUnlockOrSelectVisualSkin(vs) }
+                                    .testTag("visual_skin_${vs.id.name.lowercase()}"),
+                                shape = RoundedCornerShape(14.dp),
+                                color = if (eq) vs.previewColor.copy(alpha = 0.24f) else CardSlate,
+                                border = BorderStroke(
+                                    width = if (eq) 2.5.dp else 1.dp,
+                                    color = if (eq) vs.previewColor else if (vs.digOnly && !owned) Color(0xFFB56BFF).copy(alpha = 0.55f) else CardBorder,
+                                ),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 8.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                ) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(20.dp)
+                                            .clip(CircleShape)
+                                            .background(vs.previewColor),
+                                        contentAlignment = Alignment.Center,
+                                    ) {
+                                        if (!owned) {
+                                            Icon(Icons.Filled.Lock, contentDescription = null, tint = ObsidianNight, modifier = Modifier.size(12.dp))
+                                        } else if (eq) {
+                                            Icon(Icons.Filled.Check, contentDescription = null, tint = ObsidianNight, modifier = Modifier.size(12.dp))
+                                        }
+                                    }
+                                    Column {
+                                        Text(
+                                            text = vs.name,
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (eq) CreamText else CreamText.copy(alpha = 0.85f),
+                                            maxLines = 1,
+                                        )
+                                        Text(
+                                            text = when {
+                                                eq -> "EQUIPADA"
+                                                owned -> "USAR"
+                                                vs.digOnly -> "ESCAVAÇÃO"
+                                                else -> "${vs.cost} Âmbar"
+                                            },
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                            color = when {
+                                                eq -> DinoEmerald
+                                                vs.digOnly && !owned -> Color(0xFFC27BFF)
+                                                else -> AmberGold
+                                            },
+                                        )
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+
             items(GameCatalog.skins, key = { it.id.name }) { skin ->
                 val unlocked = skin.id in saveData.unlockedSkins
                 val selected = skin.id == saveData.selectedSkin
@@ -461,7 +543,7 @@ fun DinosScreen(
                     color = CardSlate,
                     border = BorderStroke(
                         width = if (selected) 2.5.dp else 1.5.dp,
-                        color = if (selected) skin.primary else CardBorder,
+                        color = if (selected) (activeVisual?.previewColor ?: skin.primary) else CardBorder,
                     ),
                 ) {
                     Row(
@@ -473,13 +555,30 @@ fun DinosScreen(
                     ) {
                         DinoPreviewCanvas(
                             skin = skin,
+                            visualSkin = activeVisual,
                             modifier = Modifier
                                 .size(92.dp)
                                 .clip(RoundedCornerShape(16.dp))
                                 .background(ObsidianNight.copy(alpha = 0.65f)),
                         )
                         Column(modifier = Modifier.weight(1f)) {
-                            Text(skin.name, style = MaterialTheme.typography.headlineMedium, color = CreamText)
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            ) {
+                                Text(skin.name, style = MaterialTheme.typography.headlineMedium, color = CreamText)
+                                Surface(
+                                    color = skin.primary.copy(alpha = 0.2f),
+                                    shape = RoundedCornerShape(6.dp),
+                                ) {
+                                    Text(
+                                        text = skin.speciesLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
+                                        color = skin.primary,
+                                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
                             Text(skin.title, style = MaterialTheme.typography.labelSmall, color = skin.primary)
                             Spacer(Modifier.height(4.dp))
                             Text(

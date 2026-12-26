@@ -36,9 +36,13 @@ class GameEngine(
 
     var phase: GamePhase = GamePhase.IDLE
         private set
+    var mode: GameMode = GameMode.CHAOS
+        private set
     var difficulty: Difficulty = Difficulty.NORMAL
         private set
     var skin: DinoSkin = GameCatalog.skins.first()
+        private set
+    var visualSkin: VisualSkinDef? = null
         private set
     var biome: Biome = Biome.DESERT
         private set
@@ -161,16 +165,23 @@ class GameEngine(
         selectedDifficulty: Difficulty,
         save: PlayerSaveData,
         playTutorial: Boolean = false,
+        selectedMode: GameMode = GameMode.CHAOS,
     ) {
         saveSnapshot = save
+        mode = selectedMode
         difficulty = selectedDifficulty
         skin = GameCatalog.skinMap[save.selectedSkin] ?: GameCatalog.skins.first()
+        visualSkin = GameCatalog.visualSkinMap[save.selectedVisualSkin]?.takeIf { it.id != VisualSkinId.ORIGINAL }
         biome = Biome.DESERT
         preEclipseBiome = null
-        prevBestForDiff = when (difficulty) {
-            Difficulty.NORMAL -> save.bestScoreNormal
-            Difficulty.HARD -> save.bestScoreHard
-            Difficulty.CHAOS -> save.bestScoreChaos
+        prevBestForDiff = if (mode == GameMode.CLASSIC) {
+            save.classicBestScore
+        } else {
+            when (difficulty) {
+                Difficulty.NORMAL -> save.bestScoreNormal
+                Difficulty.HARD -> save.bestScoreHard
+                Difficulty.CHAOS -> save.bestScoreChaos
+            }
         }
 
         // Fresh randomized boss rotation every run so it's never repetitive!
@@ -181,21 +192,23 @@ class GameEngine(
 
         activeCards.clear()
         discoveredThisRun.clear()
-        skin.starterCard?.let {
-            activeCards[it] = 1
-            discoveredThisRun.add(it)
-            onCardDiscovered(it)
-        }
-        skin.bonusStarterCard?.let {
-            activeCards[it] = (activeCards[it] ?: 0) + 1
-            discoveredThisRun.add(it)
-            onCardDiscovered(it)
+        if (mode == GameMode.CHAOS) {
+            skin.starterCard?.let {
+                activeCards[it] = 1
+                discoveredThisRun.add(it)
+                onCardDiscovered(it)
+            }
+            skin.bonusStarterCard?.let {
+                activeCards[it] = (activeCards[it] ?: 0) + 1
+                discoveredThisRun.add(it)
+                onCardDiscovered(it)
+            }
         }
 
-        val vitalityBonus = save.upgradeLevels[UpgradeId.VITALITY] ?: 0
-        maxHearts = difficulty.baseHearts + skin.extraHeart + vitalityBonus
+        val vitalityBonus = if (mode == GameMode.CLASSIC) 0 else (save.upgradeLevels[UpgradeId.VITALITY] ?: 0)
+        maxHearts = if (mode == GameMode.CLASSIC) 1 else (difficulty.baseHearts + skin.extraHeart + vitalityBonus)
         hearts = maxHearts
-        shieldReady = difficulty.startShield || cardCount(CardId.OBSIDIAN_SHIELD) > 0
+        shieldReady = mode == GameMode.CHAOS && (difficulty.startShield || cardCount(CardId.OBSIDIAN_SHIELD) > 0 || cardCount(CardId.FUTURE_SHIELD) > 0)
         shieldRechargeTimer = 0f
         phoenixUsed = false
 
@@ -225,7 +238,7 @@ class GameEngine(
         screenFlashAlpha = 0f
 
         worldScroll = 0f
-        currentSpeed = if (playTutorial) 335f else difficulty.baseSpeed
+        currentSpeed = if (mode == GameMode.CLASSIC) 340f else if (playTutorial) 335f else difficulty.baseSpeed
         distanceFloat = 0f
         scoreFloat = 0f
         amberEarned = 0
@@ -240,9 +253,9 @@ class GameEngine(
         eventTimeRemaining = 0f
         eventHazardTimer = 0f
         eventShelterTimer = 0f
-        nextEventDistance = 128f
+        nextEventDistance = if (mode == GameMode.CLASSIC) Float.MAX_VALUE else 128f
 
-        tutorialStep = if (playTutorial) TutorialStep.JUMP else TutorialStep.NONE
+        tutorialStep = if (playTutorial && mode == GameMode.CHAOS) TutorialStep.JUMP else TutorialStep.NONE
         tutorialTimer = 0.5f
         tutorialDoneTimer = 0f
 
@@ -399,16 +412,17 @@ class GameEngine(
     }
 
     fun onDashPressed() {
-        if (phase != GamePhase.PLAYING) return
+        if (phase != GamePhase.PLAYING || mode == GameMode.CLASSIC) return
         if (dashCooldownTimer > 0f || dashTimer > 0f) return
 
         dashCount += 1
         val saberLevel = cardCount(CardId.SABER_NOVA)
         val isSuperNova = saberLevel > 0 && dashCount % (if (saberLevel >= 2) 2 else 3) == 0
 
+        val quantumBonus = cardCount(CardId.QUANTUM_DASH) * 0.35f
         dashTimer = if (isSuperNova) 0.34f else 0.25f
         dashCooldownTimer = computeDashCooldown()
-        invulnTimer = max(invulnTimer, dashTimer + 0.08f)
+        invulnTimer = max(invulnTimer, dashTimer + 0.08f + quantumBonus)
         if (isSlamming) isSlamming = false
         dinoVy = max(dinoVy, 0f)
         squashX = 1.38f
@@ -495,14 +509,15 @@ class GameEngine(
         bossWarningTimer = max(0f, bossWarningTimer - dt)
         bossDefeatedBannerTimer = max(0f, bossDefeatedBannerTimer - dt)
 
-        // Shield recharge (accelerated during any active WorldEvent with Guardião de Eventos!)
-        val shieldCards = cardCount(CardId.OBSIDIAN_SHIELD)
-        if (shieldCards > 0 && !shieldReady) {
-            val rechargeMax = max(8f, 16f - (shieldCards - 1) * 3f)
+        // Shield recharge (accelerated by Guardião de Eventos or Cúpula do Futuro!)
+        val shieldCards = cardCount(CardId.OBSIDIAN_SHIELD) + cardCount(CardId.FUTURE_SHIELD)
+        if (mode == GameMode.CHAOS && shieldCards > 0 && !shieldReady) {
+            val rechargeMax = max(6f, 16f - (shieldCards - 1) * 3f)
             val eventWardMult = if (activeEvent != WorldEventType.NONE && cardCount(CardId.METEOR_WARD) > 0) {
                 1f + 0.65f * cardCount(CardId.METEOR_WARD)
             } else 1f
-            shieldRechargeTimer += dt * eventWardMult
+            val futureMult = if (cardCount(CardId.FUTURE_SHIELD) > 0) 1.8f else 1f
+            shieldRechargeTimer += dt * eventWardMult * futureMult
             if (shieldRechargeTimer >= rechargeMax) {
                 shieldRechargeTimer = 0f
                 shieldReady = true
@@ -525,10 +540,14 @@ class GameEngine(
             if (comboDecayTimer <= 0f) combo = 0
         }
 
-        // Speed calculation (handles Gale Storm headwind & Turbo Slide & Tar Pit!)
+        // Speed calculation: Classic increases VERY gently and caps at a fair 580f!
         dangerLevel = 1 + (distanceFloat / 190f).toInt()
-        val baseTarget = if (tutorialStep != TutorialStep.NONE) 335f
-        else (difficulty.baseSpeed + distanceFloat * 0.42f * difficulty.speedScale).coerceAtMost(980f * difficulty.speedScale)
+        val chronoScale = 1f - (cardCount(CardId.SHELLY_CHRONO) * 0.10f).coerceAtMost(0.25f)
+        val baseTarget = when {
+            mode == GameMode.CLASSIC -> (340f + distanceFloat * 0.22f).coerceAtMost(580f)
+            tutorialStep != TutorialStep.NONE -> 335f
+            else -> ((difficulty.baseSpeed + distanceFloat * 0.42f * difficulty.speedScale).coerceAtMost(980f * difficulty.speedScale)) * chronoScale
+        }
         val overdriveBoost = if (isOverdrive) 1.15f else 1.0f
         val duckBoost = if (isDucking && dinoY <= 2f) {
             duckHoldDuration += dt
@@ -544,7 +563,7 @@ class GameEngine(
         val galePenalty = if (activeEvent == WorldEventType.GALE_STORM && !isDucking) 0.88f else 1.0f
         val tarPenalty = if (tarSlowTimer > 0f && cardCount(CardId.TAR_RUNNER) == 0) 0.72f else 1.0f
 
-        currentSpeed += (baseTarget - currentSpeed) * (dt * 3f)
+        currentSpeed += (baseTarget - currentSpeed) * (dt * (if (mode == GameMode.CLASSIC) 1.8f else 3f))
         val effSpeed = currentSpeed * overdriveBoost * duckBoost * dashBoost * galePenalty * tarPenalty
         worldScroll += effSpeed * dt
 
@@ -566,51 +585,61 @@ class GameEngine(
         // Real Run Distance & Score
         val distDelta = (effSpeed * dt) / 28f
         distanceFloat += distDelta
-        val scoreMult = (1f + combo * 0.08f) * difficulty.scoreMultiplier *
-            (if (isOverdrive) 2f else 1f) *
-            (if (duckHoldDuration > 0.45f && cardCount(CardId.TURBO_SLIDE) > 0) 1.25f else 1f)
+        val scoreMult = if (mode == GameMode.CLASSIC) 1f else {
+            (1f + combo * 0.08f) * difficulty.scoreMultiplier *
+                (if (isOverdrive) 2f else 1f) *
+                (if (duckHoldDuration > 0.45f && cardCount(CardId.TURBO_SLIDE) > 0) 1.25f else 1f)
+        }
         scoreFloat += distDelta * 10f * scoreMult
         if (scoreFloat.toInt() > prevBestForDiff && prevBestForDiff > 0 && !isNewRecord) {
             isNewRecord = true
             spawnFloatingText(dinoX + 30f, dinoY + 120f, "NOVO RECORDE!", Color(0xFFFFC93C), 1.3f)
         }
 
-        // First mid-run Card Draft
-        if (boss == null && distanceFloat >= nextDraftDistance && bossesDefeated == 0) {
-            nextDraftDistance = Float.MAX_VALUE
-            triggerCardDraft()
-            return
-        }
+        // Classic Mode skips Card Drafts, World Events, and Bosses!
+        if (mode == GameMode.CHAOS) {
+            if (boss == null && distanceFloat >= nextDraftDistance && bossesDefeated == 0) {
+                nextDraftDistance = Float.MAX_VALUE
+                triggerCardDraft()
+                return
+            }
 
-        // World Events trigger between bosses!
-        if (boss == null && activeEvent == WorldEventType.NONE && distanceFloat >= nextEventDistance) {
-            val events = WorldEventType.entries.filter { it != WorldEventType.NONE }
-            var idx = Random.nextInt(events.size)
-            if (idx == lastEventIndex) idx = (idx + 1) % events.size
-            lastEventIndex = idx
-            triggerEvent(events[idx])
-            nextEventDistance = distanceFloat + 165f + Random.nextFloat() * 45f
-        }
+            if (boss == null && activeEvent == WorldEventType.NONE && distanceFloat >= nextEventDistance) {
+                val events = WorldEventType.entries.filter { it != WorldEventType.NONE }
+                var idx = Random.nextInt(events.size)
+                if (idx == lastEventIndex) idx = (idx + 1) % events.size
+                lastEventIndex = idx
+                triggerEvent(events[idx])
+                nextEventDistance = distanceFloat + 165f + Random.nextFloat() * 45f
+            }
 
-        // Active World Event tick
-        updateWorldEvent(dt)
+            updateWorldEvent(dt)
 
-        // Boss trigger
-        if (boss == null && activeEvent == WorldEventType.NONE && distanceFloat >= nextBossDistance) {
-            spawnBoss()
+            if (boss == null && activeEvent == WorldEventType.NONE && distanceFloat >= nextBossDistance) {
+                spawnBoss()
+            }
         }
 
         updateDinoPhysics(dt, effSpeed)
 
         // Fair Spawning with Spatial Gap Validation
-        if (boss == null) {
+        if (mode == GameMode.CLASSIC) {
+            spawnTimer -= dt
+            if (spawnTimer <= 0f) {
+                val interval = (1.68f - (currentSpeed - 340f) / 700f).coerceAtLeast(1.05f)
+                if (spawnClassicObstacle()) {
+                    spawnTimer = interval * (0.90f + Random.nextFloat() * 0.28f)
+                } else {
+                    spawnTimer = 0.25f
+                }
+            }
+        } else if (boss == null) {
             spawnTimer -= dt
             if (spawnTimer <= 0f) {
                 val baseInterval = (1.58f - dangerLevel * 0.09f).coerceAtLeast(0.84f) / difficulty.speedScale
                 if (spawnObstaclePattern()) {
                     spawnTimer = baseInterval * (0.88f + Random.nextFloat() * 0.28f)
                 } else {
-                    // Retry soon once current rightmost obstacle has cleared a safe gap
                     spawnTimer = 0.22f
                 }
             }
@@ -621,11 +650,10 @@ class GameEngine(
         amberSpawnTimer -= dt
         if (amberSpawnTimer <= 0f) {
             spawnAmberArc()
-            amberSpawnTimer = (if (activeEvent == WorldEventType.INK_ECLIPSE) 1.15f else 1.95f) + Random.nextFloat() * 1.1f
+            amberSpawnTimer = (if (mode == GameMode.CLASSIC) 2.5f else if (activeEvent == WorldEventType.INK_ECLIPSE) 1.15f else 1.95f) + Random.nextFloat() * 1.1f
         }
 
-        // Autonomous Cards
-        updateAutoCardAttacks(dt)
+        if (mode == GameMode.CHAOS) updateAutoCardAttacks(dt)
 
         updateObstacles(dt, effSpeed)
         updateProjectiles(dt)
@@ -1061,6 +1089,28 @@ class GameEngine(
         }
     }
 
+    /**
+     * Classic Chrome-Dino mode spawner: ONLY clean jumpable ground cacti & stone blocks!
+     * NO birds/pteros, NO overhanging hazards, NO unjumpable walls.
+     */
+    private fun spawnClassicObstacle(): Boolean {
+        val spawnX = WORLD_WIDTH + 60f
+        val minGap = max(460f, currentSpeed * 0.92f)
+        if (!canSpawnAt(spawnX, minGap)) return false
+
+        when (Random.nextInt(4)) {
+            0 -> obstacles.add(Obstacle(idSeq++, ObstacleKind.CACTUS_SMALL, spawnX, 0f, 40f, 54f))
+            1 -> obstacles.add(Obstacle(idSeq++, ObstacleKind.CACTUS_TALL, spawnX, 0f, 48f, 78f))
+            2 -> obstacles.add(Obstacle(idSeq++, ObstacleKind.CRACKED_ROCK, spawnX, 0f, 54f, 50f, destructible = false))
+            else -> {
+                // Classic double cactus cluster (easy single jump!)
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.CACTUS_SMALL, spawnX, 0f, 38f, 52f))
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.CACTUS_SMALL, spawnX + 42f, 0f, 36f, 62f))
+            }
+        }
+        return true
+    }
+
     private fun spawnObstaclePattern(): Boolean {
         val spawnX = WORLD_WIDTH + 60f
         // Enforce generous fair minimum horizontal gap between consecutive hazards
@@ -1330,8 +1380,10 @@ class GameEngine(
     }
 
     private fun triggerCardDraft() {
-        val pool = GameCatalog.cards.filter { def -> (activeCards[def.id] ?: 0) < def.maxStacks }
-            .ifEmpty { GameCatalog.cards }
+        val pool = GameCatalog.cards.filter { def ->
+            (activeCards[def.id] ?: 0) < def.maxStacks &&
+                (!def.secretFromDig || def.id in saveSnapshot.discoveredCards)
+        }.ifEmpty { GameCatalog.cards.filter { !it.secretFromDig || it.id in saveSnapshot.discoveredCards } }
         val picks = mutableListOf<CardDef>()
         val candidates = pool.toMutableList()
         repeat(3) {
@@ -1525,6 +1577,11 @@ class GameEngine(
                         sound.playNearMiss()
                         spawnFloatingText(dinoX + 12f, dinoY + 90f, "RASPÃO!", Color(0xFF2CE6FF), 0.98f)
                     }
+                }
+                val fossilEcho = cardCount(CardId.FOSSIL_ECHO)
+                if (fossilEcho > 0 && tutorialStep == TutorialStep.NONE) {
+                    addAmberValue(3 * fossilEcho)
+                    spawnFloatingText(dinoX + 20f, dinoY + 110f, "+${3 * fossilEcho} ECO", Color(0xFFFFC93C), 0.9f)
                 }
             }
         }
@@ -1880,8 +1937,8 @@ class GameEngine(
     private fun buildHudSnapshot(): GameHudState {
         val cdMax = computeDashCooldown()
         val dashProg = (1f - (dashCooldownTimer / max(0.01f, cdMax))).coerceIn(0f, 1f)
-        val shieldCards = cardCount(CardId.OBSIDIAN_SHIELD)
-        val shieldRechargeMax = max(8f, 16f - max(0, shieldCards - 1) * 3f)
+        val shieldCards = cardCount(CardId.OBSIDIAN_SHIELD) + cardCount(CardId.FUTURE_SHIELD)
+        val shieldRechargeMax = max(6f, 16f - max(0, shieldCards - 1) * 3f)
         val bossProg = if (boss != null) 1f else {
             ((distanceFloat - lastBossEndDistance) / max(1f, nextBossDistance - lastBossEndDistance)).coerceIn(0f, 1f)
         }
@@ -1890,6 +1947,7 @@ class GameEngine(
 
         return GameHudState(
             phase = phase,
+            mode = mode,
             difficulty = difficulty,
             biome = biome,
             score = scoreFloat.toInt(),

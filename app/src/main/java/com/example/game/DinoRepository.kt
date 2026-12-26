@@ -24,6 +24,17 @@ class DinoRepository(context: Context) {
                 it.name == json.optString("selectedSkin", DinoSkinId.REXI.name)
             } ?: DinoSkinId.REXI
 
+            val unlockedVisuals = mutableSetOf(VisualSkinId.ORIGINAL)
+            json.optJSONArray("unlockedVisualSkins")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    VisualSkinId.entries.firstOrNull { it.name == arr.optString(i) }
+                        ?.let { unlockedVisuals.add(it) }
+                }
+            }
+            val selectedVisual = VisualSkinId.entries.firstOrNull {
+                it.name == json.optString("selectedVisualSkin", VisualSkinId.ORIGINAL.name)
+            } ?: VisualSkinId.ORIGINAL
+
             val upgrades = mutableMapOf<UpgradeId, Int>()
             json.optJSONObject("upgradeLevels")?.let { obj ->
                 UpgradeId.entries.forEach { id ->
@@ -60,17 +71,28 @@ class DinoRepository(context: Context) {
                 }
             }
 
+            val fossils = mutableSetOf<String>()
+            json.optJSONArray("collectedFossils")?.let { arr ->
+                for (i in 0 until arr.length()) {
+                    fossils.add(arr.optString(i))
+                }
+            }
+
             PlayerSaveData(
                 amber = json.optInt("amber", 0),
                 bestScore = json.optInt("bestScore", 0),
                 bestScoreNormal = json.optInt("bestScoreNormal", 0),
                 bestScoreHard = json.optInt("bestScoreHard", 0),
                 bestScoreChaos = json.optInt("bestScoreChaos", 0),
+                classicBestScore = json.optInt("classicBestScore", 0),
+                classicMaxDistance = json.optInt("classicMaxDistance", 0),
                 maxDistance = json.optInt("maxDistance", 0),
                 totalBossesDefeated = json.optInt("totalBossesDefeated", 0),
                 totalRuns = json.optInt("totalRuns", 0),
                 unlockedSkins = unlocked,
                 selectedSkin = if (selected in unlocked) selected else DinoSkinId.REXI,
+                unlockedVisualSkins = unlockedVisuals,
+                selectedVisualSkin = if (selectedVisual in unlockedVisuals) selectedVisual else VisualSkinId.ORIGINAL,
                 upgradeLevels = upgrades,
                 discoveredCards = discovered,
                 missionProgress = missionProgress,
@@ -78,6 +100,12 @@ class DinoRepository(context: Context) {
                 soundEnabled = json.optBoolean("soundEnabled", true),
                 hapticsEnabled = json.optBoolean("hapticsEnabled", true),
                 tutorialCompleted = json.optBoolean("tutorialCompleted", false),
+                storyEndingSeen = json.optBoolean("storyEndingSeen", false),
+                digUnlocked = json.optBoolean("digUnlocked", false),
+                fossilCoins = json.optInt("fossilCoins", 0),
+                nextDigAvailableMs = json.optLong("nextDigAvailableMs", 0L),
+                collectedFossils = fossils,
+                totalDigs = json.optInt("totalDigs", 0),
             )
         }.getOrElse { PlayerSaveData() }
     }
@@ -89,11 +117,15 @@ class DinoRepository(context: Context) {
             put("bestScoreNormal", data.bestScoreNormal)
             put("bestScoreHard", data.bestScoreHard)
             put("bestScoreChaos", data.bestScoreChaos)
+            put("classicBestScore", data.classicBestScore)
+            put("classicMaxDistance", data.classicMaxDistance)
             put("maxDistance", data.maxDistance)
             put("totalBossesDefeated", data.totalBossesDefeated)
             put("totalRuns", data.totalRuns)
             put("unlockedSkins", JSONArray(data.unlockedSkins.map { it.name }))
             put("selectedSkin", data.selectedSkin.name)
+            put("unlockedVisualSkins", JSONArray(data.unlockedVisualSkins.map { it.name }))
+            put("selectedVisualSkin", data.selectedVisualSkin.name)
             put(
                 "upgradeLevels",
                 JSONObject().apply {
@@ -111,6 +143,12 @@ class DinoRepository(context: Context) {
             put("soundEnabled", data.soundEnabled)
             put("hapticsEnabled", data.hapticsEnabled)
             put("tutorialCompleted", data.tutorialCompleted)
+            put("storyEndingSeen", data.storyEndingSeen)
+            put("digUnlocked", data.digUnlocked)
+            put("fossilCoins", data.fossilCoins)
+            put("nextDigAvailableMs", data.nextDigAvailableMs)
+            put("collectedFossils", JSONArray(data.collectedFossils.toList()))
+            put("totalDigs", data.totalDigs)
         }
         prefs.edit().putString(KEY_SAVE, json.toString()).apply()
     }

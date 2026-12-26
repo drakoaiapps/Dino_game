@@ -179,6 +179,7 @@ fun GameCanvas(
                     groundY = groundPxY - ai.y * scale,
                     scale = scale,
                     skin = engine.skin,
+                    visualSkin = engine.visualSkin,
                     animTime = engine.runAnimTime,
                     ducking = ai.ducking,
                     airborne = ai.y > 4f,
@@ -186,7 +187,7 @@ fun GameCanvas(
                     squashY = if (ai.ducking) 0.72f else 0.9f,
                     alpha = ai.alpha * 0.48f,
                     silhouetteColor = ai.color,
-                    outlineColor = Color.Transparent,
+                    outlineOverride = Color.Transparent,
                     overdrive = false,
                     shield = false,
                     crown = false,
@@ -245,6 +246,7 @@ fun GameCanvas(
                 groundY = groundPxY - engine.dinoY * scale,
                 scale = scale,
                 skin = engine.skin,
+                visualSkin = engine.visualSkin,
                 animTime = engine.runAnimTime,
                 ducking = engine.isDucking,
                 airborne = engine.dinoY > 4f,
@@ -252,7 +254,7 @@ fun GameCanvas(
                 squashY = engine.squashY,
                 alpha = dinoAlpha,
                 silhouetteColor = null,
-                outlineColor = InkOutline,
+                outlineOverride = null,
                 overdrive = engine.isOverdrive,
                 shield = engine.shieldReady,
                 crown = hasCrown,
@@ -304,35 +306,6 @@ fun GameCanvas(
     }
 }
 
-@Composable
-fun DinoPreviewCanvas(
-    skin: DinoSkin,
-    modifier: Modifier = Modifier,
-) {
-    Canvas(modifier = modifier) {
-        val groundY = size.height * 0.85f
-        val scale = (size.width / 120f).coerceAtLeast(0.65f)
-        drawLine(skin.accent.copy(alpha = 0.55f), Offset(size.width * 0.14f, groundY), Offset(size.width * 0.86f, groundY), 3f, StrokeCap.Round)
-        drawDinoSprite(
-            x = size.width * 0.25f,
-            groundY = groundY,
-            scale = scale,
-            skin = skin,
-            animTime = 0.35f,
-            ducking = false,
-            airborne = false,
-            squashX = 1f,
-            squashY = 1f,
-            alpha = 1f,
-            silhouetteColor = null,
-            outlineColor = InkOutline,
-            overdrive = false,
-            shield = skin.starterCard == CardId.OBSIDIAN_SHIELD,
-            crown = skin.id == DinoSkinId.ASTRO,
-        )
-    }
-}
-
 private fun DrawScope.drawMountainLayer(
     width: Float,
     groundY: Float,
@@ -357,262 +330,6 @@ private fun DrawScope.drawMountainLayer(
     drawPath(path, color = color)
 }
 
-private fun DrawScope.drawDinoSprite(
-    x: Float,
-    groundY: Float,
-    scale: Float,
-    skin: DinoSkin,
-    animTime: Float,
-    ducking: Boolean,
-    airborne: Boolean,
-    squashX: Float,
-    squashY: Float,
-    alpha: Float,
-    silhouetteColor: Color?,
-    outlineColor: Color,
-    overdrive: Boolean,
-    shield: Boolean,
-    crown: Boolean,
-) {
-    val outline = outlineColor.copy(alpha = alpha)
-    val bodyColor = (silhouetteColor ?: skin.primary).copy(alpha = alpha)
-    val shadeColor = (silhouetteColor ?: skin.secondary).copy(alpha = alpha)
-    val bellyColor = (silhouetteColor ?: skin.belly).copy(alpha = alpha)
-    val spineColor = (silhouetteColor ?: skin.accent).copy(alpha = alpha)
-    val corner = if (skin.isBlockyDrako) 2f * scale else 11f * scale
-    val strokeW = if (silhouetteColor == null) 3.1f * scale else 0f
-
-    if (silhouetteColor == null) {
-        drawOval(Color.Black.copy(alpha = 0.26f), Offset(x + 4f * scale, groundY - 3f * scale), Size((if (ducking) 72f else 54f) * scale, 8f * scale))
-    }
-
-    withTransform({
-        val pivotX = x + 28f * scale
-        translate(pivotX, groundY)
-        scale(squashX, squashY, Offset.Zero)
-        translate(-pivotX, -groundY)
-    }) {
-        if (overdrive) {
-            val pulse = 1f + sin(animTime * 22f).toFloat() * 0.1f
-            val center = Offset(x + 30f * scale, groundY - (if (ducking) 22f else 42f) * scale)
-            drawCircle(
-                WarmAmber.copy(alpha = 0.42f),
-                56f * scale * pulse,
-                center,
-                style = Stroke(3.8f * scale, pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f * scale, 10f * scale), animTime * 80f)),
-            )
-            drawCircle(SolarOrange.copy(alpha = 0.18f), 66f * scale * pulse, center)
-        }
-
-        val legSwing = if (airborne) 8f else sin(animTime * 22f).toFloat() * 11f
-
-        if (ducking) {
-            val tail = Path().apply {
-                moveTo(x + 12f * scale, groundY - 18f * scale)
-                lineTo(x - 24f * scale, groundY - 24f * scale)
-                lineTo(x + 10f * scale, groundY - 8f * scale)
-                close()
-            }
-            drawPath(tail, shadeColor)
-            if (strokeW > 0f) drawPath(tail, outline, style = Stroke(strokeW))
-            drawRoundRect(bodyColor, Offset(x + 4f * scale, groundY - 34f * scale), Size(52f * scale, 26f * scale), CornerRadius(corner))
-            if (strokeW > 0f) drawRoundRect(outline, Offset(x + 4f * scale, groundY - 34f * scale), Size(52f * scale, 26f * scale), CornerRadius(corner), style = Stroke(strokeW))
-
-            // Electric Sail on Spinosaurus ducking
-            if (skin.hasSail && silhouetteColor == null) {
-                val sail = Path().apply {
-                    moveTo(x + 8f * scale, groundY - 34f * scale)
-                    lineTo(x + 22f * scale, groundY - 49f * scale)
-                    lineTo(x + 36f * scale, groundY - 45f * scale)
-                    lineTo(x + 44f * scale, groundY - 34f * scale)
-                    close()
-                }
-                drawPath(sail, spineColor)
-                drawPath(sail, outline, style = Stroke(2.2f * scale))
-            }
-
-            drawRoundRect(bodyColor, Offset(x + 42f * scale, groundY - 37f * scale), Size(34f * scale, 24f * scale), CornerRadius(corner))
-            if (strokeW > 0f) drawRoundRect(outline, Offset(x + 42f * scale, groundY - 37f * scale), Size(34f * scale, 24f * scale), CornerRadius(corner), style = Stroke(strokeW))
-
-            val spikeCount = if (skin.hasPlates) 4 else if (skin.isBlockyDrako) 4 else 3
-            if (!skin.hasSail) {
-                for (i in 0 until spikeCount) {
-                    val sx = x + (10f + i * 9f) * scale
-                    val sp = Path().apply {
-                        moveTo(sx, groundY - 34f * scale)
-                        lineTo(sx + 5f * scale, groundY - (if (skin.hasPlates) 48f else if (skin.isBlockyDrako) 46f else 43f) * scale)
-                        lineTo(sx + 10f * scale, groundY - 34f * scale)
-                        close()
-                    }
-                    drawPath(sp, spineColor)
-                    if (strokeW > 0f) drawPath(sp, outline, style = Stroke(1.8f * scale))
-                }
-            }
-            if (skin.isBlockyDrako) {
-                drawRect(Color(0xFFFF3D5E).copy(alpha = alpha), Offset(x + 56f * scale, groundY - 30f * scale), Size(14f * scale, 5f * scale))
-            } else {
-                drawCircle(Color.White.copy(alpha = alpha), 5f * scale, Offset(x + 62f * scale, groundY - 27f * scale))
-                drawCircle(InkOutline.copy(alpha = alpha), 2.3f * scale, Offset(x + 63.5f * scale, groundY - 27f * scale))
-            }
-            drawRoundRect(shadeColor, Offset(x + 14f * scale, groundY - 10f * scale), Size(18f * scale, 10f * scale), CornerRadius(2f * scale))
-            drawRoundRect(shadeColor, Offset(x + 36f * scale, groundY - 10f * scale), Size(18f * scale, 10f * scale), CornerRadius(2f * scale))
-        } else {
-            drawRoundRect(shadeColor, Offset(x + (16f - legSwing * 0.6f) * scale, groundY - 24f * scale), Size(13f * scale, 24f * scale), CornerRadius(if (skin.isBlockyDrako) 1f else 4f * scale))
-            val tail = Path().apply {
-                moveTo(x + 10f * scale, groundY - 42f * scale)
-                lineTo(x - (if (skin.isBlockyDrako) 28f else 22f) * scale, groundY - 49f * scale + sin(animTime * 12f).toFloat() * 4f * scale)
-                lineTo(x + 12f * scale, groundY - 24f * scale)
-                close()
-            }
-            drawPath(tail, shadeColor)
-            if (strokeW > 0f) drawPath(tail, outline, style = Stroke(strokeW))
-
-            // Spinosaurus electric sail fin behind torso!
-            if (skin.hasSail && silhouetteColor == null) {
-                val sail = Path().apply {
-                    moveTo(x + 2f * scale, groundY - 42f * scale)
-                    lineTo(x - 12f * scale, groundY - 62f * scale)
-                    lineTo(x + 4f * scale, groundY - 76f * scale)
-                    lineTo(x + 18f * scale, groundY - 60f * scale)
-                    lineTo(x + 16f * scale, groundY - 38f * scale)
-                    close()
-                }
-                drawPath(sail, spineColor)
-                drawPath(sail, outline, style = Stroke(2.4f * scale))
-            }
-
-            // Torso
-            drawRoundRect(bodyColor, Offset(x + 6f * scale, groundY - 56f * scale), Size(38f * scale, 36f * scale), CornerRadius(corner))
-            drawRoundRect(bellyColor, Offset(x + 22f * scale, groundY - 46f * scale), Size(19f * scale, 22f * scale), CornerRadius(if (skin.isBlockyDrako) 2f else 8f * scale))
-            if (strokeW > 0f) drawRoundRect(outline, Offset(x + 6f * scale, groundY - 56f * scale), Size(38f * scale, 36f * scale), CornerRadius(corner), style = Stroke(strokeW))
-
-            // Front leg
-            drawRoundRect(bodyColor, Offset(x + (24f + legSwing * 0.7f) * scale, groundY - 24f * scale), Size(14f * scale, 24f * scale), CornerRadius(if (skin.isBlockyDrako) 1f else 4f * scale))
-            if (strokeW > 0f) drawRoundRect(outline, Offset(x + (24f + legSwing * 0.7f) * scale, groundY - 24f * scale), Size(14f * scale, 24f * scale), CornerRadius(if (skin.isBlockyDrako) 1f else 4f * scale), style = Stroke(2.6f * scale))
-
-            // Dorsal spikes or Stego diamond plates!
-            if (skin.hasPlates) {
-                for (i in 0 until 4) {
-                    val sy = groundY - (56f - i * 10f) * scale
-                    val plate = Path().apply {
-                        moveTo(x + 7f * scale, sy)
-                        lineTo(x - 10f * scale, sy - 6f * scale)
-                        lineTo(x - 2f * scale, sy - 16f * scale)
-                        lineTo(x + 9f * scale, sy - 10f * scale)
-                        close()
-                    }
-                    drawPath(plate, spineColor)
-                    if (strokeW > 0f) drawPath(plate, outline, style = Stroke(2f * scale))
-                }
-            } else if (!skin.hasSail) {
-                val backCount = if (skin.isBlockyDrako) 4 else 3
-                for (i in 0 until backCount) {
-                    val sy = groundY - (54f - i * 9f) * scale
-                    val sp = Path().apply {
-                        moveTo(x + 7f * scale, sy)
-                        lineTo(x - (if (skin.isBlockyDrako) 9f else 2f) * scale, sy - 6f * scale)
-                        lineTo(x + 7f * scale, sy - 10f * scale)
-                        close()
-                    }
-                    drawPath(sp, spineColor)
-                    if (strokeW > 0f) drawPath(sp, outline, style = Stroke(1.8f * scale))
-                }
-            }
-
-            // Head (longer snout for Spino, blocky for Drakobloxxer)
-            val headW = if (skin.isBlockyDrako) 42f else if (skin.hasSail) 44f else 36f
-            val headH = if (skin.isBlockyDrako) 30f else 28f
-            drawRoundRect(bodyColor, Offset(x + 18f * scale, groundY - (50f + headH) * scale), Size(headW * scale, headH * scale), CornerRadius(corner))
-            if (strokeW > 0f) drawRoundRect(outline, Offset(x + 18f * scale, groundY - (50f + headH) * scale), Size(headW * scale, headH * scale), CornerRadius(corner), style = Stroke(strokeW))
-
-            // Tricera-Aço Frill + Twin Curved Horns!
-            if (skin.hasHorns && silhouetteColor == null) {
-                val frill = Path().apply {
-                    moveTo(x + 18f * scale, groundY - 78f * scale)
-                    lineTo(x + 4f * scale, groundY - 92f * scale)
-                    lineTo(x + 10f * scale, groundY - 62f * scale)
-                    lineTo(x + 20f * scale, groundY - 62f * scale)
-                    close()
-                }
-                drawPath(frill, shadeColor)
-                drawPath(frill, outline, style = Stroke(2.2f * scale))
-                val horn1 = Path().apply {
-                    moveTo(x + 36f * scale, groundY - 78f * scale)
-                    lineTo(x + 56f * scale, groundY - 92f * scale)
-                    lineTo(x + 45f * scale, groundY - 74f * scale)
-                    close()
-                }
-                drawPath(horn1, spineColor)
-                drawPath(horn1, outline, style = Stroke(2f * scale))
-                val noseHorn = Path().apply {
-                    moveTo(x + 48f * scale, groundY - 69f * scale)
-                    lineTo(x + 60f * scale, groundY - 78f * scale)
-                    lineTo(x + 54f * scale, groundY - 66f * scale)
-                    close()
-                }
-                drawPath(noseHorn, BrightGold)
-                drawPath(noseHorn, outline, style = Stroke(1.8f * scale))
-            }
-
-            // Drakobloxxer jagged crest horns
-            if (skin.isBlockyDrako) {
-                val horn = Path().apply {
-                    moveTo(x + 26f * scale, groundY - 80f * scale)
-                    lineTo(x + 18f * scale, groundY - 95f * scale)
-                    lineTo(x + 36f * scale, groundY - 80f * scale)
-                    close()
-                }
-                drawPath(horn, spineColor)
-                if (strokeW > 0f) drawPath(horn, outline, style = Stroke(2f * scale))
-            }
-
-            drawLine(InkOutline.copy(alpha = alpha), Offset(x + 34f * scale, groundY - 58f * scale), Offset(x + (18f + headW) * scale, groundY - 58f * scale), 2.5f * scale)
-            val teethCount = if (skin.isBlockyDrako) 3 else 1
-            for (t in 0 until teethCount) {
-                val tx = x + (42f + t * 6f) * scale
-                val tooth = Path().apply {
-                    moveTo(tx, groundY - 58f * scale)
-                    lineTo(tx + 3f * scale, groundY - 52f * scale)
-                    lineTo(tx + 6f * scale, groundY - 58f * scale)
-                    close()
-                }
-                drawPath(tooth, Color.White.copy(alpha = alpha))
-            }
-
-            if (skin.isBlockyDrako) {
-                drawRect(Color(0xFFFF3D5E).copy(alpha = alpha), Offset(x + 38f * scale, groundY - 72f * scale), Size(14f * scale, 6f * scale))
-                drawRect(BrightGold.copy(alpha = alpha), Offset(x + 46f * scale, groundY - 71f * scale), Size(4f * scale, 4f * scale))
-            } else {
-                drawCircle(Color.White.copy(alpha = alpha), 5.6f * scale, Offset(x + 42f * scale, groundY - 68f * scale))
-                drawCircle(InkOutline.copy(alpha = alpha), 2.5f * scale, Offset(x + 44f * scale, groundY - 68f * scale))
-            }
-
-            if (crown) {
-                val cPath = Path().apply {
-                    val cx = x + 27f * scale
-                    val cy = groundY - 78f * scale
-                    moveTo(cx, cy); lineTo(cx - 2f * scale, cy - 15f * scale); lineTo(cx + 8f * scale, cy - 8f * scale)
-                    lineTo(cx + 13f * scale, cy - 18f * scale); lineTo(cx + 18f * scale, cy - 8f * scale); lineTo(cx + 25f * scale, cy - 15f * scale)
-                    lineTo(cx + 22f * scale, cy); close()
-                }
-                drawPath(cPath, BrightGold)
-                drawPath(cPath, outline, style = Stroke(2.4f * scale))
-            }
-        }
-
-        if (shield && silhouetteColor == null) {
-            val sr = (if (ducking) 48f else 54f) * scale
-            val cy = groundY - (if (ducking) 22f else 42f) * scale
-            drawCircle(
-                CyanEnergy.copy(alpha = 0.85f),
-                sr,
-                Offset(x + 30f * scale, cy),
-                style = Stroke(3.4f * scale, pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f * scale, 8f * scale), animTime * 35f)),
-            )
-            drawCircle(CyanEnergy.copy(alpha = 0.14f), sr, Offset(x + 30f * scale, cy))
-        }
-    }
-}
 
 private fun DrawScope.drawObstacle(
     obs: Obstacle,
