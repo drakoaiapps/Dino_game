@@ -26,8 +26,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.HelpOutline
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Build
+import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Construction
 import androidx.compose.material.icons.filled.EmojiEvents
+import androidx.compose.material.icons.filled.MenuBook
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Save
@@ -69,10 +71,13 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.game.AppScreen
+import com.example.game.DailyRewardDef
 import com.example.game.Difficulty
 import com.example.game.GameCatalog
 import com.example.game.GameMode
 import com.example.game.PlayerSaveData
+import com.example.game.ProgressionCatalog
+import com.example.game.RelicId
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.CardBorder
 import com.example.ui.theme.CardSlate
@@ -102,13 +107,21 @@ fun HomeScreen(
     onImportSaveCode: (String) -> Boolean = { false },
     onExportSaveJson: () -> String = { "" },
     onImportSaveJson: (String) -> Boolean = { false },
+    onClaimDailyReward: () -> DailyRewardDef? = { null },
 ) {
     val claimableMissions = GameCatalog.missions.count { m ->
         (saveData.missionProgress[m.id] ?: 0) >= m.target && m.id !in saveData.claimedMissions
     }
+    val claimableAchievements = remember(saveData) {
+        ProgressionCatalog.achievements.count { ach ->
+            ach.id !in saveData.claimedAchievements && ach.progress(saveData) >= ach.target
+        }
+    }
+    val dailyReady = remember(saveData.lastDailyClaimDay) { ProgressionCatalog.canClaimDaily(saveData) }
     val previewPainter = if (LocalInspectionMode.current) painterResource(R.drawable.img_dino_hero) else null
     var quoteIdx by remember { mutableIntStateOf(0) }
     var showBackupDialog by remember { mutableStateOf(false) }
+    var showDailyDialog by remember { mutableStateOf(false) }
     val shellyQuote = GameCatalog.shellyLobbyQuotes[quoteIdx % GameCatalog.shellyLobbyQuotes.size]
     val endingReady = saveData.canTriggerShellyEnding() && !saveData.storyEndingSeen
     val digReadyNow = saveData.digUnlocked && System.currentTimeMillis() >= saveData.nextDigAvailableMs
@@ -162,22 +175,105 @@ fun HomeScreen(
                             ),
                     )
 
-                    // Top-left Amber badge
-                    Surface(
-                        color = ObsidianNight.copy(alpha = 0.80f),
-                        border = BorderStroke(1.5.dp, AmberGold.copy(alpha = 0.85f)),
-                        shape = RoundedCornerShape(999.dp),
+                    // Top-left Amber badge + active Relic chip
+                    Row(
                         modifier = Modifier
                             .align(Alignment.TopStart)
                             .padding(12.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Row(
-                            modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
+                        Surface(
+                            color = ObsidianNight.copy(alpha = 0.80f),
+                            border = BorderStroke(1.5.dp, AmberGold.copy(alpha = 0.85f)),
+                            shape = RoundedCornerShape(999.dp),
                         ) {
-                            Icon(Icons.Rounded.Diamond, contentDescription = null, tint = AmberGold, modifier = Modifier.size(16.dp))
-                            Text("${saveData.amber}", style = MaterialTheme.typography.labelLarge, color = AmberGold)
+                            Row(
+                                modifier = Modifier.padding(horizontal = 11.dp, vertical = 5.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(5.dp),
+                            ) {
+                                Icon(Icons.Rounded.Diamond, contentDescription = null, tint = AmberGold, modifier = Modifier.size(16.dp))
+                                Text("${saveData.amber}", style = MaterialTheme.typography.labelLarge, color = AmberGold)
+                            }
+                        }
+                        if (saveData.equippedRelic != RelicId.NONE) {
+                            Surface(
+                                color = ObsidianNight.copy(alpha = 0.80f),
+                                border = BorderStroke(1.2.dp, saveData.equippedRelic.accent),
+                                shape = RoundedCornerShape(999.dp),
+                            ) {
+                                Text(
+                                    text = saveData.equippedRelic.shortLabel,
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                    color = saveData.equippedRelic.accent,
+                                    modifier = Modifier.padding(horizontal = 9.dp, vertical = 5.dp),
+                                )
+                            }
+                        }
+                    }
+
+                    // Top-right Daily Gift & Trophies/Bestiary quick pills
+                    Row(
+                        modifier = Modifier
+                            .align(Alignment.TopEnd)
+                            .padding(10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { showDailyDialog = true }
+                                .testTag("daily_gift_button"),
+                            color = if (dailyReady) AmberGold else ObsidianNight.copy(alpha = 0.80f),
+                            border = BorderStroke(1.5.dp, AmberGold),
+                            shape = RoundedCornerShape(999.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    Icons.Filled.CardGiftcard,
+                                    contentDescription = "Presente Diário",
+                                    tint = if (dailyReady) ObsidianNight else AmberGold,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                Text(
+                                    text = if (dailyReady) "PRESENTE!" else "DIÁRIO",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Bold),
+                                    color = if (dailyReady) ObsidianNight else CreamText,
+                                )
+                            }
+                        }
+                        Surface(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(999.dp))
+                                .clickable { onNavigate(AppScreen.TROPHIES) }
+                                .testTag("nav_trophies"),
+                            color = if (claimableAchievements > 0) EpicViolet else ObsidianNight.copy(alpha = 0.80f),
+                            border = BorderStroke(1.5.dp, if (claimableAchievements > 0) AmberGold else EpicViolet),
+                            shape = RoundedCornerShape(999.dp),
+                        ) {
+                            Row(
+                                modifier = Modifier.padding(horizontal = 10.dp, vertical = 7.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                            ) {
+                                Icon(
+                                    Icons.Filled.MenuBook,
+                                    contentDescription = "Troféus e Bestiário",
+                                    tint = if (claimableAchievements > 0) ObsidianNight else EpicViolet,
+                                    modifier = Modifier.size(15.dp),
+                                )
+                                Text(
+                                    text = if (claimableAchievements > 0) "TROFÉUS ($claimableAchievements!)" else "BESTIÁRIO",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.5.sp, fontWeight = FontWeight.Bold),
+                                    color = if (claimableAchievements > 0) ObsidianNight else CreamText,
+                                )
+                            }
                         }
                     }
 
@@ -481,7 +577,7 @@ fun HomeScreen(
                         MenuTile(
                             icon = Icons.Filled.Build,
                             title = "LOJA SHELLY",
-                            subtitle = "Melhorias",
+                            subtitle = "Melhorias & Relíquias",
                             accent = AmberGold,
                             onClick = { onNavigate(AppScreen.SHOP) },
                             modifier = Modifier.weight(1f).testTag("nav_shop"),
@@ -522,6 +618,14 @@ fun HomeScreen(
             onExportJson = onExportSaveJson,
             onImportJson = onImportSaveJson,
             onDismiss = { showBackupDialog = false },
+        )
+    }
+
+    if (showDailyDialog) {
+        DailyRewardDialog(
+            saveData = saveData,
+            onClaim = onClaimDailyReward,
+            onDismiss = { showDailyDialog = false },
         )
     }
 }

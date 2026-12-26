@@ -153,6 +153,32 @@ class DinoRepository(context: Context) {
             }
         }
 
+        val unlockedRelics = mutableSetOf(RelicId.NONE)
+        json.optJSONArray("unlockedRelics")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                RelicId.entries.firstOrNull { it.name == arr.optString(i) }
+                    ?.let { unlockedRelics.add(it) }
+            }
+        }
+        val equippedRelic = RelicId.entries.firstOrNull {
+            it.name == json.optString("equippedRelic", RelicId.NONE.name)
+        } ?: RelicId.NONE
+
+        val bossKills = mutableMapOf<BossType, Int>()
+        json.optJSONObject("bossKillsByType")?.let { obj ->
+            BossType.entries.forEach { bt ->
+                val count = obj.optInt(bt.name, 0)
+                if (count > 0) bossKills[bt] = count
+            }
+        }
+
+        val claimedAchs = mutableSetOf<String>()
+        json.optJSONArray("claimedAchievements")?.let { arr ->
+            for (i in 0 until arr.length()) {
+                claimedAchs.add(arr.optString(i))
+            }
+        }
+
         PlayerSaveData(
             amber = json.optInt("amber", 0),
             bestScore = json.optInt("bestScore", 0),
@@ -188,6 +214,16 @@ class DinoRepository(context: Context) {
             nextDigAvailableMs = json.optLong("nextDigAvailableMs", 0L),
             collectedFossils = fossils,
             totalDigs = json.optInt("totalDigs", 0),
+            unlockedRelics = unlockedRelics,
+            equippedRelic = if (equippedRelic in unlockedRelics) equippedRelic else RelicId.NONE,
+            lastDailyClaimDay = json.optInt("lastDailyClaimDay", 0),
+            dailyStreak = json.optInt("dailyStreak", 0),
+            bossKillsByType = bossKills,
+            totalTreesSmashed = json.optInt("totalTreesSmashed", 0),
+            totalSlams = json.optInt("totalSlams", 0),
+            totalParries = json.optInt("totalParries", 0),
+            totalDucks = json.optInt("totalDucks", 0),
+            claimedAchievements = claimedAchs,
         )
     }.getOrNull()
 
@@ -262,6 +298,21 @@ class DinoRepository(context: Context) {
         put("nextDigAvailableMs", data.nextDigAvailableMs)
         put("collectedFossils", JSONArray(data.collectedFossils.toList()))
         put("totalDigs", data.totalDigs)
+        put("unlockedRelics", JSONArray(data.unlockedRelics.map { it.name }))
+        put("equippedRelic", data.equippedRelic.name)
+        put("lastDailyClaimDay", data.lastDailyClaimDay)
+        put("dailyStreak", data.dailyStreak)
+        put(
+            "bossKillsByType",
+            JSONObject().apply {
+                data.bossKillsByType.forEach { (bt, count) -> put(bt.name, count) }
+            },
+        )
+        put("totalTreesSmashed", data.totalTreesSmashed)
+        put("totalSlams", data.totalSlams)
+        put("totalParries", data.totalParries)
+        put("totalDucks", data.totalDucks)
+        put("claimedAchievements", JSONArray(data.claimedAchievements.toList()))
     }.toString()
 
     companion object {

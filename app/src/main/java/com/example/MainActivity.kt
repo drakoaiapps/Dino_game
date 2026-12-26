@@ -17,6 +17,7 @@ import com.example.ui.HomeScreen
 import com.example.ui.MissionsScreen
 import com.example.ui.ShopScreen
 import com.example.ui.StoryEndingScreen
+import com.example.ui.TrophiesScreen
 import com.example.ui.theme.DinoCaosTheme
 
 class MainActivity : ComponentActivity() {
@@ -50,6 +51,7 @@ class MainActivity : ComponentActivity() {
                         onImportSaveCode = viewModel::importSaveCode,
                         onExportSaveJson = viewModel::exportSaveJson,
                         onImportSaveJson = viewModel::importSaveJson,
+                        onClaimDailyReward = viewModel::claimDailyReward,
                     )
 
                     AppScreen.PLAYING -> GameScreen(
@@ -74,6 +76,7 @@ class MainActivity : ComponentActivity() {
                     AppScreen.SHOP -> ShopScreen(
                         saveData = saveData,
                         onBuyUpgrade = viewModel::buyUpgrade,
+                        onBuyOrEquipRelic = viewModel::buyOrEquipRelic,
                         onBack = { viewModel.openScreen(AppScreen.MENU) },
                     )
 
@@ -101,6 +104,12 @@ class MainActivity : ComponentActivity() {
                     AppScreen.STORY_ENDING -> StoryEndingScreen(
                         alreadySeen = saveData.storyEndingSeen,
                         onFinish = viewModel::completeShellyEnding,
+                        onBack = { viewModel.openScreen(AppScreen.MENU) },
+                    )
+
+                    AppScreen.TROPHIES -> TrophiesScreen(
+                        saveData = saveData,
+                        onClaimAchievement = viewModel::claimAchievement,
                         onBack = { viewModel.openScreen(AppScreen.MENU) },
                     )
                 }

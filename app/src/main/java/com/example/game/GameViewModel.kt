@@ -356,6 +356,57 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         sound.playCardPick()
     }
 
+    fun buyOrEquipRelic(relic: RelicId) {
+        val current = _saveData.value
+        if (relic in current.unlockedRelics) {
+            val updated = current.copy(equippedRelic = relic)
+            _saveData.value = updated
+            repo.save(updated)
+            sound.playAmber(5)
+        } else if (current.amber >= relic.cost) {
+            val updated = current.copy(
+                amber = current.amber - relic.cost,
+                unlockedRelics = current.unlockedRelics + relic,
+                equippedRelic = relic,
+            )
+            _saveData.value = updated
+            repo.save(updated)
+            sound.playCardPick()
+        }
+    }
+
+    fun claimDailyReward(): DailyRewardDef? {
+        val current = _saveData.value
+        if (!ProgressionCatalog.canClaimDaily(current)) return null
+        val day = ProgressionCatalog.nextDailyDay(current)
+        val reward = ProgressionCatalog.dailyRewards.firstOrNull { it.day == day }
+            ?: ProgressionCatalog.dailyRewards.first()
+        val updated = current.copy(
+            amber = current.amber + reward.amber,
+            fossilCoins = current.fossilCoins + reward.fossilCoins,
+            lastDailyClaimDay = ProgressionCatalog.todayKey(),
+            dailyStreak = day,
+        )
+        _saveData.value = updated
+        repo.save(updated)
+        sound.playDailyGift()
+        return reward
+    }
+
+    fun claimAchievement(ach: AchievementDef) {
+        val current = _saveData.value
+        if (ach.id in current.claimedAchievements) return
+        if (ach.progress(current) < ach.target) return
+        val updated = current.copy(
+            amber = current.amber + ach.rewardAmber,
+            fossilCoins = current.fossilCoins + ach.rewardFossilCoins,
+            claimedAchievements = current.claimedAchievements + ach.id,
+        )
+        _saveData.value = updated
+        repo.save(updated)
+        sound.playAchievement()
+    }
+
     private fun handleCardDiscovered(id: CardId) {
         val current = _saveData.value
         if (id in current.discoveredCards) return
@@ -434,6 +485,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
 
+        val nextBossKills = current.bossKillsByType.toMutableMap()
+        hud.bossKillsThisRun.forEach { (bt, count) ->
+            nextBossKills[bt] = (nextBossKills[bt] ?: 0) + count
+        }
+
         val updated = current.copy(
             amber = current.amber + hud.amberEarned,
             bestScore = max(current.bestScore, hud.score),
@@ -450,6 +506,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             missionProgress = nextProgress,
             masteryProgress = nextMasteryMap,
             masteredDinos = nextMasteredDinos,
+            bossKillsByType = nextBossKills,
+            totalTreesSmashed = current.totalTreesSmashed + hud.runSlamBreaks,
+            totalSlams = current.totalSlams + hud.runSlams,
+            totalParries = current.totalParries + hud.runParries,
+            totalDucks = current.totalDucks + hud.runDucks,
         )
         _saveData.value = updated
         repo.save(updated)

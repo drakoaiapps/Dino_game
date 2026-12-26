@@ -136,9 +136,10 @@ fun GameCanvas(
                 drawRoundRect(cloudColor, Offset(cx + cloudW * 0.22f, cy - 9f * scale), Size(cloudW * 0.5f, 14f * scale), CornerRadius(8f * scale))
             }
 
-            // 5. Parallax Prehistoric Mountains
+            // 5. Parallax Prehistoric Mountains + Living Biome Atmosphere
             drawMountainLayer(scratchPath, w, groundPxY, scroll * 0.16f, biome.farMountain, h * 0.28f, w * 0.18f)
             drawMountainLayer(scratchPath, w, groundPxY, scroll * 0.34f, biome.nearMountain, h * 0.16f, w * 0.13f)
+            drawBiomeAtmosphere(biome, scratchPath, w, h, groundPxY, scroll, engine.runAnimTime, scale)
 
             // 6. Ground Plane
             drawRect(biome.groundBody, Offset(-20f, groundPxY), Size(w + 40f, h - groundPxY + 40f))

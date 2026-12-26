@@ -47,6 +47,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
@@ -78,6 +79,7 @@ import com.example.game.GameCatalog
 import com.example.game.LabUpgrade
 import com.example.game.MissionDef
 import com.example.game.PlayerSaveData
+import com.example.game.RelicId
 import com.example.game.UpgradeId
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.CardBorder
@@ -295,15 +297,17 @@ private fun FilterPill(
 fun ShopScreen(
     saveData: PlayerSaveData,
     onBuyUpgrade: (LabUpgrade) -> Unit,
+    onBuyOrEquipRelic: (RelicId) -> Unit = {},
     onBack: () -> Unit,
 ) {
     var shellyQuote by remember { mutableStateOf(GameCatalog.shellyShopWelcomeQuotes.first()) }
     var shellyHappy by remember { mutableStateOf(true) }
-    var quoteSeq by remember { mutableStateOf(1) }
+    var quoteSeq by remember { mutableIntStateOf(1) }
+    var shopTab by remember { mutableIntStateOf(0) } // 0 = Melhorias, 1 = Relíquias
 
     SubScreenScaffold(
         title = "LOJA DA SHELLY",
-        subtitle = "Melhorias permanentes offline",
+        subtitle = "Melhorias & Relíquias Ancestrais",
         amber = saveData.amber,
         onBack = onBack,
     ) {
@@ -326,6 +330,120 @@ fun ShopScreen(
                     modifier = Modifier.fillMaxWidth().testTag("shelly_shop_banner"),
                 )
             }
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                ) {
+                    FilterPill(
+                        label = "MELHORIAS (${GameCatalog.upgrades.size})",
+                        selected = shopTab == 0,
+                        color = AmberGold,
+                        onClick = { shopTab = 0 },
+                    )
+                    FilterPill(
+                        label = "RELÍQUIAS (${saveData.unlockedRelics.count { it != RelicId.NONE }}/${RelicId.entries.size - 1})",
+                        selected = shopTab == 1,
+                        color = EpicViolet,
+                        onClick = { shopTab = 1 },
+                    )
+                }
+            }
+            if (shopTab == 1) {
+                items(RelicId.entries, key = { it.name }) { relic ->
+                    val owned = relic in saveData.unlockedRelics
+                    val equipped = saveData.equippedRelic == relic
+                    val canAfford = saveData.amber >= relic.cost && !owned
+
+                    Surface(
+                        shape = RoundedCornerShape(20.dp),
+                        color = CardSlate,
+                        border = BorderStroke(
+                            width = if (equipped) 2.dp else 1.5.dp,
+                            color = if (equipped) relic.accent else if (owned) DinoEmerald.copy(alpha = 0.55f) else CardBorder,
+                        ),
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(48.dp)
+                                    .clip(CircleShape)
+                                    .background(relic.accent.copy(alpha = 0.22f)),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                Icon(
+                                    imageVector = if (equipped) Icons.Filled.Check else Icons.Rounded.Stars,
+                                    contentDescription = relic.title,
+                                    tint = relic.accent,
+                                    modifier = Modifier.size(26.dp),
+                                )
+                            }
+                            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                ) {
+                                    Text(relic.title, style = MaterialTheme.typography.titleMedium, color = CreamText)
+                                    Surface(
+                                        color = relic.accent.copy(alpha = 0.2f),
+                                        shape = RoundedCornerShape(6.dp),
+                                    ) {
+                                        Text(
+                                            text = relic.shortLabel,
+                                            style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                            color = relic.accent,
+                                            modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                                        )
+                                    }
+                                }
+                                Text(relic.description, style = MaterialTheme.typography.bodyMedium, color = MutedSand)
+                            }
+                            Button(
+                                onClick = {
+                                    if (owned || canAfford) {
+                                        onBuyOrEquipRelic(relic)
+                                        shellyHappy = true
+                                        shellyQuote = if (owned) {
+                                            "Boa escolha! Equipando ${relic.title} pra sua próxima aventura!"
+                                        } else {
+                                            "Essa relíquia é raríssima! Cuide bem dela!"
+                                        }
+                                    } else {
+                                        shellyHappy = false
+                                        shellyQuote = GameCatalog.shellyNoAmberQuotes[quoteSeq % GameCatalog.shellyNoAmberQuotes.size]
+                                        quoteSeq++
+                                    }
+                                },
+                                enabled = !equipped,
+                                shape = RoundedCornerShape(14.dp),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = if (owned) DinoEmerald else if (canAfford) AmberGold else DuskSurface,
+                                    contentColor = if (owned || canAfford) ObsidianNight else MutedSand,
+                                    disabledContainerColor = relic.accent.copy(alpha = 0.22f),
+                                    disabledContentColor = relic.accent,
+                                ),
+                                modifier = Modifier.testTag("relic_${relic.name.lowercase()}"),
+                            ) {
+                                when {
+                                    equipped -> Text("EQUIPADA", style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp))
+                                    owned -> Text("EQUIPAR", style = MaterialTheme.typography.labelLarge.copy(fontSize = 11.sp))
+                                    else -> {
+                                        Icon(Icons.Rounded.Diamond, contentDescription = null, modifier = Modifier.size(15.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("${relic.cost}", style = MaterialTheme.typography.labelLarge)
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            } else {
             items(GameCatalog.upgrades, key = { it.id.name }) { up ->
                 val level = saveData.upgradeLevels[up.id] ?: 0
                 val isMax = level >= up.maxLevel
@@ -435,6 +553,7 @@ fun ShopScreen(
                         }
                     }
                 }
+            }
             }
         }
     }

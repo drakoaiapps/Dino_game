@@ -11,6 +11,7 @@ enum class AppScreen {
     MISSIONS,
     DIG,
     STORY_ENDING,
+    TROPHIES,
 }
 
 enum class GameMode(val label: String, val shortLabel: String, val subtitle: String, val accent: Color) {
@@ -264,6 +265,13 @@ enum class CardId {
     FOSSIL_ECHO,
     FUTURE_SHIELD,
     QUANTUM_DASH,
+    // 6 Expansão Jurássica Mega Cards!
+    VAMPIRE_FANG,
+    COMBO_FRENZY,
+    DOUBLE_CRIT,
+    BARREL_GOLD,
+    BOSS_HUNTER,
+    AIR_SURGE,
 }
 
 data class CardDef(
@@ -482,6 +490,17 @@ data class PlayerSaveData(
     val nextDigAvailableMs: Long = 0L,
     val collectedFossils: Set<String> = emptySet(),
     val totalDigs: Int = 0,
+    // Relics, Daily Streak, Boss Bestiary & Achievements
+    val unlockedRelics: Set<RelicId> = setOf(RelicId.NONE),
+    val equippedRelic: RelicId = RelicId.NONE,
+    val lastDailyClaimDay: Int = 0,
+    val dailyStreak: Int = 0,
+    val bossKillsByType: Map<BossType, Int> = emptyMap(),
+    val totalTreesSmashed: Int = 0,
+    val totalSlams: Int = 0,
+    val totalParries: Int = 0,
+    val totalDucks: Int = 0,
+    val claimedAchievements: Set<String> = emptySet(),
 ) {
     fun allDinosUnlocked(): Boolean = GameCatalog.skins.all { it.id in unlockedSkins }
     fun canTriggerShellyEnding(): Boolean =
@@ -805,5 +824,8 @@ data class GameHudState(
     val modeTimeRemainingSec: Float = 0f,
     val isMasteredRun: Boolean = false,
     val newlyMasteredDinoName: String? = null,
+    val bossKillsThisRun: Map<BossType, Int> = emptyMap(),
+    val runSlams: Int = 0,
+    val equippedRelic: RelicId = RelicId.NONE,
     val frameTick: Long = 0L,
 )

@@ -22,7 +22,7 @@ private val BossCyan = Color(0xFF2CE6FF)
 private val BossGreen = Color(0xFF2CE58B)
 private val BossOrange = Color(0xFFFF6B2B)
 
-internal fun DrawScope.drawReworkedBoss(
+fun DrawScope.drawReworkedBoss(
     boss: BossState,
     path: Path,
     groundY: Float,

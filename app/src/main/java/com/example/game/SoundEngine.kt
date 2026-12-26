@@ -127,6 +127,44 @@ class SoundEngine(context: Context) {
         vibrate(45)
     }
 
+    fun playMilestone() {
+        if (soundEnabled) {
+            scope.launch {
+                listOf(523.0, 659.0, 784.0).forEach { freq ->
+                    emitToneBlocking(freq, freq * 1.03, 75, 0.22f, Wave.SINE)
+                }
+            }
+        }
+        vibrate(24)
+    }
+
+    fun playCrit() {
+        if (soundEnabled) playSweep(920.0, 1420.0, 90, 0.24f, Wave.SQUARE)
+        vibrate(20)
+    }
+
+    fun playDailyGift() {
+        if (soundEnabled) {
+            scope.launch {
+                listOf(523.0, 659.0, 784.0, 1046.0).forEach { freq ->
+                    emitToneBlocking(freq, freq * 1.05, 95, 0.26f, Wave.TRIANGLE)
+                }
+            }
+        }
+        vibrate(38)
+    }
+
+    fun playAchievement() {
+        if (soundEnabled) {
+            scope.launch {
+                listOf(587.0, 784.0, 987.0, 1175.0).forEach { freq ->
+                    emitToneBlocking(freq, freq * 1.03, 105, 0.28f, Wave.SINE)
+                }
+            }
+        }
+        vibrate(55)
+    }
+
     fun playGameOver() {
         if (soundEnabled) {
             scope.launch {

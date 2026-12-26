@@ -90,6 +90,12 @@ fun cardIcon(id: CardId): ImageVector = when (id) {
     CardId.FOSSIL_ECHO -> Icons.Filled.AutoAwesome
     CardId.FUTURE_SHIELD -> Icons.Filled.Shield
     CardId.QUANTUM_DASH -> Icons.Filled.DoubleArrow
+    CardId.VAMPIRE_FANG -> Icons.Filled.Favorite
+    CardId.COMBO_FRENZY -> Icons.Filled.Speed
+    CardId.DOUBLE_CRIT -> Icons.Filled.Bolt
+    CardId.BARREL_GOLD -> Icons.Rounded.Diamond
+    CardId.BOSS_HUNTER -> Icons.Filled.Whatshot
+    CardId.AIR_SURGE -> Icons.Rounded.Waves
 }
 
 @Composable

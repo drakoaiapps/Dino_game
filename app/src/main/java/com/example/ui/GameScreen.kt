@@ -309,6 +309,20 @@ fun GameScreen(
                             )
                         }
                     }
+                    if (hud.equippedRelic != com.example.game.RelicId.NONE && hud.mode != GameMode.CLASSIC) {
+                        Surface(
+                            color = hud.equippedRelic.accent.copy(alpha = 0.22f),
+                            border = BorderStroke(1.dp, hud.equippedRelic.accent),
+                            shape = RoundedCornerShape(8.dp),
+                        ) {
+                            Text(
+                                text = hud.equippedRelic.shortLabel.uppercase(),
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                color = hud.equippedRelic.accent,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 4.dp),
+                            )
+                        }
+                    }
                     when (hud.mode) {
                         GameMode.AMBER_RUSH -> {
                             val secs = hud.modeTimeRemainingSec.toInt().coerceAtLeast(0)

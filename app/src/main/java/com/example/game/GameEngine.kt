@@ -60,6 +60,8 @@ class GameEngine(
         private set
     var newlyMasteredDinoName: String? = null
         private set
+    var activeRelic: RelicId = RelicId.NONE
+        private set
     var biome: Biome = Biome.DESERT
         private set
 
@@ -133,7 +135,10 @@ class GameEngine(
     var runNearMisses: Int = 0
     var runParries: Int = 0
     var runSlamBreaks: Int = 0
+    var runSlams: Int = 0
     var bossesDefeated: Int = 0
+    private val bossKillsThisRun = mutableMapOf<BossType, Int>()
+    private var nextMilestoneMeters: Int = 500
     var dangerLevel: Int = 1
     var isNewRecord: Boolean = false
     private var prevBestForDiff: Int = 0
@@ -198,6 +203,7 @@ class GameEngine(
         isMasteredRun = skin.id in save.masteredDinos
         masteredPerk = if (isMasteredRun) CharacterCatalog.masteredPerkFor(skin.id) else null
         newlyMasteredDinoName = null
+        activeRelic = if (mode == GameMode.CLASSIC) RelicId.NONE else save.equippedRelic
         biome = Biome.FOREST
         preEclipseBiome = null
         prevBestForDiff = when (mode) {
@@ -247,13 +253,14 @@ class GameEngine(
 
         val vitalityBonus = if (mode == GameMode.CLASSIC || mode == GameMode.ONE_HIT_DASH) 0 else (save.upgradeLevels[UpgradeId.VITALITY] ?: 0)
         val masteryHearts = if (mode == GameMode.CLASSIC || mode == GameMode.ONE_HIT_DASH) 0 else (masteredPerk?.extraHearts ?: 0)
+        val relicHearts = if (mode == GameMode.CLASSIC || mode == GameMode.ONE_HIT_DASH || activeRelic != RelicId.AMBER_HEART) 0 else 1
         maxHearts = when (mode) {
             GameMode.CLASSIC, GameMode.ONE_HIT_DASH -> 1
-            else -> difficulty.baseHearts + skin.extraHeart + vitalityBonus + masteryHearts
+            else -> difficulty.baseHearts + skin.extraHeart + vitalityBonus + masteryHearts + relicHearts
         }
         hearts = maxHearts
         shieldReady = mode != GameMode.CLASSIC && mode != GameMode.ONE_HIT_DASH &&
-            (difficulty.startShield || cardCount(CardId.OBSIDIAN_SHIELD) > 0 || cardCount(CardId.FUTURE_SHIELD) > 0)
+            (difficulty.startShield || cardCount(CardId.OBSIDIAN_SHIELD) > 0 || cardCount(CardId.FUTURE_SHIELD) > 0 || activeRelic == RelicId.GUARDIAN_SHELL)
         shieldRechargeTimer = 0f
         phoenixUsed = false
 
@@ -320,7 +327,10 @@ class GameEngine(
         runNearMisses = 0
         runParries = 0
         runSlamBreaks = 0
+        runSlams = 0
         bossesDefeated = 0
+        bossKillsThisRun.clear()
+        nextMilestoneMeters = 500
         dangerLevel = 1
         isNewRecord = false
         nextDraftDistance = when (mode) {
@@ -582,15 +592,17 @@ class GameEngine(
         bossWarningTimer = max(0f, bossWarningTimer - dt)
         bossDefeatedBannerTimer = max(0f, bossDefeatedBannerTimer - dt)
 
-        // Shield recharge (accelerated by Guardião de Eventos or Cúpula do Futuro!)
-        val shieldCards = cardCount(CardId.OBSIDIAN_SHIELD) + cardCount(CardId.FUTURE_SHIELD)
+        // Shield recharge (accelerated by Guardião de Eventos, Cúpula do Futuro, or Casco da Shelly!)
+        val shieldCards = cardCount(CardId.OBSIDIAN_SHIELD) + cardCount(CardId.FUTURE_SHIELD) +
+            if (activeRelic == RelicId.GUARDIAN_SHELL) 1 else 0
         if (mode != GameMode.CLASSIC && mode != GameMode.ONE_HIT_DASH && shieldCards > 0 && !shieldReady) {
             val rechargeMax = max(6f, 16f - (shieldCards - 1) * 3f)
             val eventWardMult = if (activeEvent != WorldEventType.NONE && cardCount(CardId.METEOR_WARD) > 0) {
                 1f + 0.65f * cardCount(CardId.METEOR_WARD)
             } else 1f
             val futureMult = if (cardCount(CardId.FUTURE_SHIELD) > 0) 1.8f else 1f
-            shieldRechargeTimer += dt * eventWardMult * futureMult
+            val relicShellMult = if (activeRelic == RelicId.GUARDIAN_SHELL) 1.30f else 1f
+            shieldRechargeTimer += dt * eventWardMult * futureMult * relicShellMult
             if (shieldRechargeTimer >= rechargeMax) {
                 shieldRechargeTimer = 0f
                 shieldReady = true
@@ -615,7 +627,9 @@ class GameEngine(
 
         // Speed calculation: Classic increases VERY gently and caps at a fair 580f!
         dangerLevel = 1 + (distanceFloat / 190f).toInt()
-        val chronoScale = 1f - (cardCount(CardId.SHELLY_CHRONO) * 0.10f).coerceAtMost(0.25f)
+        val chronoCardScale = 1f - (cardCount(CardId.SHELLY_CHRONO) * 0.10f).coerceAtMost(0.25f)
+        val relicSpeedScale = if (activeRelic == RelicId.CHRONO_COMPASS) 0.92f else 1f
+        val chronoScale = chronoCardScale * relicSpeedScale
         val baseTarget = when {
             mode == GameMode.CLASSIC -> (340f + distanceFloat * 0.22f).coerceAtMost(580f)
             mode == GameMode.AMBER_RUSH -> (480f + distanceFloat * 0.16f).coerceAtMost(660f)
@@ -670,6 +684,15 @@ class GameEngine(
         // Real Run Distance & Score
         val distDelta = (effSpeed * dt) / 28f
         distanceFloat += distDelta
+        if (distanceFloat >= nextMilestoneMeters) {
+            val milestone = nextMilestoneMeters
+            nextMilestoneMeters += 500
+            addAmberValue(15)
+            sound.playMilestone()
+            burstParticles(dinoX + 35f, dinoY + 95f, 16, Color(0xFFFFC93C), 320f)
+            addShockwaveSafe(Shockwave(dinoX + 30f, dinoY + 45f, 12f, 210f, Color(0xFFFFC93C), 0.42f, 0.42f))
+            spawnFloatingText(dinoX + 55f, dinoY + 135f, "MARCO ${milestone}m! +15", Color(0xFFFFC93C), 1.32f)
+        }
         val modeScoreMult = if (mode == GameMode.ONE_HIT_DASH) 3f else 1f
         val scoreMult = if (mode == GameMode.CLASSIC) 1f else {
             (1f + combo * 0.08f) * difficulty.scoreMultiplier * modeScoreMult *
@@ -966,7 +989,8 @@ class GameEngine(
             coyoteTimer = max(0f, coyoteTimer - dt)
         }
 
-        val maxJumps = if (mode == GameMode.CLASSIC) 1 else 2 + cardCount(CardId.DOUBLE_JUMP_PLUS)
+        val relicAirJump = if (activeRelic == RelicId.STORM_FEATHER) 1 else 0
+        val maxJumps = if (mode == GameMode.CLASSIC) 1 else 2 + cardCount(CardId.DOUBLE_JUMP_PLUS) + relicAirJump
         if (jumpBufferTimer > 0f) {
             if (coyoteTimer > 0f) {
                 dinoVy = JUMP_VEL
@@ -991,6 +1015,24 @@ class GameEngine(
                 addShockwaveSafe(Shockwave(dinoX + 25f, dinoY + 12f, 8f, 62f, Color(0xFF2CE6FF), 0.25f, 0.25f))
                 burstParticles(dinoX + 20f, dinoY + 6f, 8, Color(0xFF2CE6FF), 210f)
                 spawnFireTrailEmber()
+                // AIR_SURGE: double jump creates a pulse that auto-parries nearby orbs!
+                val surgeLevel = cardCount(CardId.AIR_SURGE)
+                if (surgeLevel > 0) {
+                    val surgeRadius = 115f + (surgeLevel - 1) * 45f
+                    addShockwaveSafe(Shockwave(dinoX + 28f, dinoY + 28f, 16f, surgeRadius, Color(0xFF39F0FF), 0.34f, 0.34f))
+                    projScratch.clear()
+                    projScratch.addAll(projectiles)
+                    for (i in projScratch.indices) {
+                        val p = projScratch[i]
+                        if (!p.dead && p.kind == ProjectileKind.BOSS_ORB_PARRY) {
+                            val dx = p.x - (dinoX + 25f)
+                            val dy = p.y - (dinoY + 32f)
+                            if (sqrt(dx * dx + dy * dy) <= surgeRadius) {
+                                reflectOrb(p)
+                            }
+                        }
+                    }
+                }
             }
         }
 
@@ -1106,6 +1148,7 @@ class GameEngine(
     private fun onSlamImpact() {
         if (mode == GameMode.CLASSIC) return
         // Normal dive/slam always works instantly with NO cooldown!
+        runSlams++
         squashX = 1.45f
         squashY = 0.56f
         shakeIntensity = 12f
@@ -1181,7 +1224,7 @@ class GameEngine(
                 spawnFloatingText(dinoX + 30f, 82f, "SÍSMICO!", Color(0xFFFFB830), 1.15f)
             }
             if (firedAnyShot) {
-                slamShotCooldownTimer = SLAM_SHOT_COOLDOWN_SEC
+                slamShotCooldownTimer = if (activeRelic == RelicId.METEOR_RING) 1.3f else SLAM_SHOT_COOLDOWN_SEC
             }
         }
     }
@@ -1191,10 +1234,11 @@ class GameEngine(
         runSlamBreaks++
         addCombo(1, 2.5f)
         val lumber = cardCount(CardId.LUMBERJACK_DASH)
+        val barrelGold = if (obs.kind == ObstacleKind.BARREL_STACK) cardCount(CardId.BARREL_GOLD) else 0
         val isBigWall = obs.kind == ObstacleKind.TREE_TRUNK
-        val bonus = (if (isBigWall) 4 else if (obs.kind == ObstacleKind.BARREL_STACK) 3 else 2) + lumber * 5
+        val bonus = (if (isBigWall) 4 else if (obs.kind == ObstacleKind.BARREL_STACK) 3 else 2) + lumber * 5 + barrelGold * 8
         addAmberValue(bonus)
-        addFury(8f)
+        addFury(8f + barrelGold * 10f)
         if (lumber > 0) {
             dashCooldownTimer *= 0.55f
         }
@@ -1578,13 +1622,24 @@ class GameEngine(
 
     private fun damageBoss(amount: Float, label: String? = null) {
         val b = boss ?: return
-        val dmg = if (b.staggerTimer > 0f) amount * 1.45f else amount
+        val hunterMult = 1f + cardCount(CardId.BOSS_HUNTER) * 0.22f + (if (activeRelic == RelicId.HUNTER_FANG) 0.35f else 0f)
+        var dmg = (if (b.staggerTimer > 0f) amount * 1.45f else amount) * hunterMult
+        val critLevel = cardCount(CardId.DOUBLE_CRIT)
+        val isCrit = critLevel > 0 && Random.nextFloat() < (0.25f * critLevel).coerceAtMost(0.65f)
+        if (isCrit) {
+            dmg *= 2f
+            sound.playCrit()
+        } else {
+            sound.playBossHit()
+        }
         b.hp -= dmg
         b.hitFlash = 1f
-        sound.playBossHit()
         val bx = b.x * WORLD_WIDTH
-        burstParticles(bx - 10f, b.y + 80f, 7, b.type.accentColor, 260f)
-        if (label != null) spawnFloatingText(bx - 20f, b.y + 155f, "$label -${dmg.toInt()}", Color(0xFFFFD15C), 1.15f)
+        burstParticles(bx - 10f, b.y + 80f, if (isCrit) 12 else 7, if (isCrit) Color(0xFFFFD84D) else b.type.accentColor, 260f)
+        when {
+            isCrit -> spawnFloatingText(bx - 24f, b.y + 165f, "CRÍTICO! -${dmg.toInt()}", Color(0xFFFFD84D), 1.32f)
+            label != null -> spawnFloatingText(bx - 20f, b.y + 155f, "$label -${dmg.toInt()}", Color(0xFFFFD15C), 1.15f)
+        }
         if (b.hp <= 0f) onBossDefeated(b)
     }
 
@@ -1592,6 +1647,7 @@ class GameEngine(
         val bx = b.x * WORLD_WIDTH
         boss = null
         bossesDefeated += 1
+        bossKillsThisRun[b.type] = (bossKillsThisRun[b.type] ?: 0) + 1
         lastBossEndDistance = distanceFloat
         if (mode == GameMode.BOSS_GAUNTLET) {
             nextBossDistance = distanceFloat + 28f
@@ -1610,7 +1666,15 @@ class GameEngine(
         burstParticles(bx, b.y + 90f, 34, Color(0xFFFFB830), 520f)
         addShockwaveSafe(Shockwave(bx, b.y + 90f, 20f, 380f, Color(0xFFFFD15C), 0.55f, 0.55f))
 
-        val bossAmber = (35 + bossesDefeated * 18)
+        val hunterBonus = cardCount(CardId.BOSS_HUNTER) * 20
+        val vampireStacks = cardCount(CardId.VAMPIRE_FANG)
+        var vampAmber = 0
+        if (vampireStacks > 0) {
+            repeat(vampireStacks) {
+                if (hearts < maxHearts) hearts++ else vampAmber += 25
+            }
+        }
+        val bossAmber = (35 + bossesDefeated * 18) + hunterBonus + vampAmber
         addAmberValue(bossAmber)
         scoreFloat += 1500f * bossesDefeated * difficulty.scoreMultiplier
         addFury(40f)
@@ -1621,7 +1685,8 @@ class GameEngine(
 
         val allBiomes = Biome.entries
         biome = allBiomes[bossesDefeated % allBiomes.size]
-        spawnFloatingText(dinoX + 60f, 175f, "+$bossAmber ÂMBAR • ${biome.label}", Color(0xFFFFC93C), 1.2f)
+        val vampTag = if (vampireStacks > 0 && vampAmber == 0) " • +$vampireStacks❤" else ""
+        spawnFloatingText(dinoX + 60f, 175f, "+$bossAmber ÂMBAR$vampTag • ${biome.label}", Color(0xFFFFC93C), 1.2f)
         triggerCardDraft()
     }
 
@@ -2066,8 +2131,9 @@ class GameEngine(
         val eclipseMult = if (activeEvent == WorldEventType.INK_ECLIPSE) 2f else 1f
         val modeAmberMult = if (mode == GameMode.ONE_HIT_DASH) 2f else 1f
         val masteryMult = 1f + (masteredPerk?.amberBonus ?: 0f)
+        val relicAmberMult = if (activeRelic == RelicId.AMBER_HEART) 1.15f else 1f
         val upgradeMult = 1f + (saveSnapshot.upgradeLevels[UpgradeId.AMBER_FORTUNE] ?: 0) * 0.18f
-        val gain = max(1, (base * difficulty.amberMultiplier * (1f + skin.amberBonus) * cardMult * greedMult * eclipseMult * modeAmberMult * masteryMult * upgradeMult).toInt())
+        val gain = max(1, (base * difficulty.amberMultiplier * (1f + skin.amberBonus) * cardMult * greedMult * eclipseMult * modeAmberMult * masteryMult * relicAmberMult * upgradeMult).toInt())
         amberEarned += gain
         scoreFloat += gain * 15f
     }
@@ -2075,12 +2141,15 @@ class GameEngine(
     private fun addCombo(delta: Int, refreshSeconds: Float) {
         combo += delta
         if (combo > maxCombo) maxCombo = combo
-        comboDecayTimer = max(comboDecayTimer, refreshSeconds)
+        val relicComboBonus = if (activeRelic == RelicId.CHRONO_COMPASS) 1.5f else 0f
+        comboDecayTimer = max(comboDecayTimer, refreshSeconds + relicComboBonus)
     }
 
     private fun addFury(base: Float) {
         if (isOverdrive) return
-        val mult = 1f + cardCount(CardId.ETERNAL_FURY) * 0.25f + (saveSnapshot.upgradeLevels[UpgradeId.FURY_IGNITION] ?: 0) * 0.14f
+        val frenzyMult = if (combo >= 10 && cardCount(CardId.COMBO_FRENZY) > 0) 0.20f * cardCount(CardId.COMBO_FRENZY) else 0f
+        val relicFuryMult = if (activeRelic == RelicId.HUNTER_FANG) 0.25f else 0f
+        val mult = 1f + cardCount(CardId.ETERNAL_FURY) * 0.25f + (saveSnapshot.upgradeLevels[UpgradeId.FURY_IGNITION] ?: 0) * 0.14f + frenzyMult + relicFuryMult
         fury = (fury + base * mult).coerceAtMost(100f)
         if (fury >= 100f) activateOverdrive()
     }
@@ -2112,12 +2181,16 @@ class GameEngine(
         var cd = 2.05f * (1f - skin.dashBonus - masteryDash).coerceAtLeast(0.45f)
         repeat(wind) { cd *= 0.78f }
         cd *= (1f - engine * 0.08f)
+        if (activeRelic == RelicId.STORM_FEATHER) cd *= 0.82f
+        if (combo >= 10 && cardCount(CardId.COMBO_FRENZY) > 0) cd *= 0.75f
         if (isOverdrive) cd *= 0.55f
         return cd.coerceAtLeast(0.45f)
     }
 
     private fun damageMultiplier(): Float =
-        1f + cardCount(CardId.REX_SOVEREIGNTY) * 0.28f + (masteredPerk?.damageBonus ?: 0f) + (if (isOverdrive) 0.35f else 0f)
+        1f + cardCount(CardId.REX_SOVEREIGNTY) * 0.28f + (masteredPerk?.damageBonus ?: 0f) +
+            (if (activeRelic == RelicId.METEOR_RING) 0.20f else 0f) +
+            (if (isOverdrive) 0.35f else 0f)
 
     private fun cardCount(id: CardId): Int = activeCards[id] ?: 0
 
@@ -2292,6 +2365,9 @@ class GameEngine(
             modeTimeRemainingSec = modeTimeRemainingSec,
             isMasteredRun = isMasteredRun,
             newlyMasteredDinoName = newlyMasteredDinoName,
+            bossKillsThisRun = bossKillsThisRun.toMap(),
+            runSlams = runSlams,
+            equippedRelic = activeRelic,
             frameTick = frameTick,
         )
     }
