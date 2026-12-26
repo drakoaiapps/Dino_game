@@ -220,7 +220,7 @@ fun GameCanvas(
             for (i in 0 until obsList.size) {
                 val obs = obsList.getOrNull(i) ?: continue
                 if (obs.kind == ObstacleKind.TAR_PIT || obs.kind == ObstacleKind.GROUND_CRACK || obs.kind == ObstacleKind.SHELTER_ARCH) {
-                    drawObstacle(obs, scratchPath, groundPxY, scale, engine.runAnimTime, engine.isSheltered)
+                    drawObstacle(obs, biome, scratchPath, groundPxY, scale, engine.runAnimTime, engine.isSheltered)
                 }
             }
 
@@ -238,17 +238,17 @@ fun GameCanvas(
                 }
             }
 
-            // 12. Foreground obstacles (including Giant Ancient Tree Wall & Horizontal Storm Rocks)
+            // 12. Foreground obstacles (biome-authentic Dash walls & double-jump barrel stacks)
             for (i in 0 until obsList.size) {
                 val obs = obsList.getOrNull(i) ?: continue
                 if (obs.kind != ObstacleKind.TAR_PIT && obs.kind != ObstacleKind.GROUND_CRACK && obs.kind != ObstacleKind.SHELTER_ARCH) {
-                    drawObstacle(obs, scratchPath, groundPxY, scale, engine.runAnimTime, false)
+                    drawObstacle(obs, biome, scratchPath, groundPxY, scale, engine.runAnimTime, false)
                 }
             }
 
-            // 13. Boss!
+            // 13. Reworked Unique Bosses!
             engine.boss?.let { boss ->
-                drawBoss(boss, scratchPath, groundPxY, scale)
+                drawReworkedBoss(boss, scratchPath, groundPxY, scale)
             }
 
             // 14. Dino Hero + subtle Dash Readiness Halo
@@ -367,6 +367,7 @@ private fun DrawScope.drawMountainLayer(
 
 private fun DrawScope.drawObstacle(
     obs: Obstacle,
+    biome: Biome,
     path: Path,
     groundY: Float,
     scale: Float,
@@ -394,41 +395,144 @@ private fun DrawScope.drawObstacle(
             path.lineTo(ox + ow * 0.9f, oyTop + oh * 0.28f); path.lineTo(ox + ow, groundY); path.close()
             drawPath(path, Color(0xFF7D6B68))
             drawPath(path, InkOutline, style = Stroke(3.2f * scale))
-            // Glowing amber crack indicating Dash/Slam breakable!
             drawLine(WarmAmber, Offset(ox + ow * 0.5f, oyTop + oh * 0.08f), Offset(ox + ow * 0.35f, oyTop + oh * 0.52f), 4f * scale)
             drawLine(WarmAmber, Offset(ox + ow * 0.35f, oyTop + oh * 0.52f), Offset(ox + ow * 0.68f, oyTop + oh * 0.78f), 4f * scale)
         }
+        ObstacleKind.BARREL_STACK -> {
+            // Double-jumpable OR Dash-breakable stack of biome-themed barrels/crates!
+            val mainCol = when (biome) {
+                Biome.FOREST, Biome.JUNGLE -> Color(0xFF8C532B)
+                Biome.DESERT -> Color(0xFFC9874A)
+                Biome.QUAKE -> Color(0xFF7C665A)
+                Biome.VOLCANO -> Color(0xFF4F2B30)
+                Biome.GLACIER -> Color(0xFF5FA7CF)
+                Biome.COSMIC -> Color(0xFF4A3180)
+            }
+            val bandCol = when (biome) {
+                Biome.VOLCANO -> SolarOrange
+                Biome.GLACIER -> Color(0xFFE0FAFF)
+                Biome.COSMIC -> CyanEnergy
+                else -> Color(0xFF2D252C)
+            }
+            val rowH = oh / 3f
+            val unitW = ow * 0.48f
+            val positions = listOf(
+                Offset(ox, groundY - rowH),
+                Offset(ox + ow - unitW, groundY - rowH),
+                Offset(ox + (ow - unitW) * 0.5f, groundY - rowH * 2f),
+                Offset(ox + (ow - unitW) * 0.5f, groundY - rowH * 3f),
+            )
+            for (pos in positions) {
+                drawRoundRect(mainCol, pos, Size(unitW, rowH - 2f * scale), CornerRadius(6f * scale))
+                drawRect(bandCol, Offset(pos.x, pos.y + rowH * 0.22f), Size(unitW, 4f * scale))
+                drawRect(bandCol, Offset(pos.x, pos.y + rowH * 0.68f), Size(unitW, 4f * scale))
+                drawRoundRect(InkOutline, pos, Size(unitW, rowH - 2f * scale), CornerRadius(6f * scale), style = Stroke(2.2f * scale))
+            }
+            // Double-jump hint arrows (↑↑) above stack + subtle dash >> hint on side
+            val pulse = 0.65f + 0.35f * sin(animTime * 11f).toFloat()
+            val midX = ox + ow * 0.5f
+            for (k in 0 until 2) {
+                val hy = oyTop - (12f + k * 11f) * scale
+                drawLine(BrightGold.copy(alpha = pulse), Offset(midX - 7f * scale, hy + 5f * scale), Offset(midX, hy - 3f * scale), 3f * scale, StrokeCap.Round)
+                drawLine(BrightGold.copy(alpha = pulse), Offset(midX + 7f * scale, hy + 5f * scale), Offset(midX, hy - 3f * scale), 3f * scale, StrokeCap.Round)
+            }
+        }
         ObstacleKind.TREE_TRUNK -> {
-            // MASSIVE IMPASSABLE WALL OF 3 TOWERING ANCIENT TREES — Must DASH through!
-            val trunkOffsets = listOf(0.06f, 0.38f, 0.68f)
-            val trunkWidths = listOf(0.24f, 0.28f, 0.24f)
-            val canopyHeights = listOf(0.32f, 0.12f, 0.26f)
-
-            // Back trunks
-            for (i in listOf(0, 2, 1)) {
-                val tx = ox + ow * trunkOffsets[i]
-                val tw = ow * trunkWidths[i]
-                val topY = oyTop + oh * canopyHeights[i]
-                drawRect(if (i == 1) BarkDark else Color(0xFF3E2417), Offset(tx, topY), Size(tw, groundY - topY))
-                drawRect(BarkLight, Offset(tx + tw * 0.2f, topY), Size(tw * 0.22f, groundY - topY))
-                drawRect(InkOutline, Offset(tx, topY), Size(tw, groundY - topY), style = Stroke(2.4f * scale))
+            // Massive impassable DASH wall themed per biome — trees ONLY in FOREST & JUNGLE!
+            when (biome) {
+                Biome.FOREST, Biome.JUNGLE -> {
+                    val trunkOffsets = listOf(0.06f, 0.38f, 0.68f)
+                    val trunkWidths = listOf(0.24f, 0.28f, 0.24f)
+                    val canopyHeights = listOf(0.32f, 0.12f, 0.26f)
+                    for (i in listOf(0, 2, 1)) {
+                        val tx = ox + ow * trunkOffsets[i]
+                        val tw = ow * trunkWidths[i]
+                        val topY = oyTop + oh * canopyHeights[i]
+                        drawRect(if (i == 1) BarkDark else Color(0xFF3E2417), Offset(tx, topY), Size(tw, groundY - topY))
+                        drawRect(BarkLight, Offset(tx + tw * 0.2f, topY), Size(tw * 0.22f, groundY - topY))
+                        drawRect(InkOutline, Offset(tx, topY), Size(tw, groundY - topY), style = Stroke(2.4f * scale))
+                    }
+                    drawCircle(CanopyDark, ow * 0.44f, Offset(ox + ow * 0.18f, oyTop + oh * 0.26f))
+                    drawCircle(CanopyDark, ow * 0.44f, Offset(ox + ow * 0.84f, oyTop + oh * 0.24f))
+                    drawCircle(CanopyMid, ow * 0.52f, Offset(ox + ow * 0.50f, oyTop + oh * 0.14f))
+                    drawCircle(CanopyBright, ow * 0.34f, Offset(ox + ow * 0.36f, oyTop + oh * 0.08f))
+                    drawCircle(CanopyBright, ow * 0.28f, Offset(ox + ow * 0.68f, oyTop + oh * 0.18f))
+                }
+                Biome.QUAKE -> {
+                    // Collapsed ruined house & rubble mountain!
+                    drawRect(Color(0xFF756258), Offset(ox + ow * 0.04f, oyTop + oh * 0.26f), Size(ow * 0.92f, oh * 0.74f))
+                    drawRect(InkOutline, Offset(ox + ow * 0.04f, oyTop + oh * 0.26f), Size(ow * 0.92f, oh * 0.74f), style = Stroke(3f * scale))
+                    // Tilted broken roof
+                    path.reset()
+                    path.moveTo(ox - ow * 0.12f, oyTop + oh * 0.34f)
+                    path.lineTo(ox + ow * 0.48f, oyTop + oh * 0.04f)
+                    path.lineTo(ox + ow * 1.1f, oyTop + oh * 0.28f)
+                    path.lineTo(ox + ow * 0.96f, oyTop + oh * 0.40f)
+                    path.lineTo(ox + ow * 0.04f, oyTop + oh * 0.42f)
+                    path.close()
+                    drawPath(path, Color(0xFF9C4735))
+                    drawPath(path, InkOutline, style = Stroke(2.8f * scale))
+                    // Broken windows
+                    drawRect(Color(0xFF231819), Offset(ox + ow * 0.18f, oyTop + oh * 0.48f), Size(ow * 0.24f, oh * 0.14f))
+                    drawRect(Color(0xFF231819), Offset(ox + ow * 0.58f, oyTop + oh * 0.54f), Size(ow * 0.24f, oh * 0.12f))
+                    // Diagonal fallen beam
+                    drawLine(BarkLight, Offset(ox, groundY - oh * 0.25f), Offset(ox + ow, groundY - oh * 0.08f), 11f * scale, StrokeCap.Round)
+                }
+                Biome.DESERT -> {
+                    // Monumental sandstone temple pillar & obelisk wall
+                    drawRect(Color(0xFFD99A52), Offset(ox + ow * 0.08f, oyTop + oh * 0.08f), Size(ow * 0.84f, oh * 0.92f))
+                    drawRect(Color(0xFFA86A31), Offset(ox + ow * 0.08f, oyTop + oh * 0.08f), Size(ow * 0.24f, oh * 0.92f))
+                    drawRect(Color(0xFFF3C87B), Offset(ox + ow * 0.02f, oyTop + oh * 0.04f), Size(ow * 0.96f, oh * 0.09f))
+                    drawRect(InkOutline, Offset(ox + ow * 0.08f, oyTop + oh * 0.08f), Size(ow * 0.84f, oh * 0.92f), style = Stroke(2.8f * scale))
+                    for (r in 0 until 4) {
+                        val ry = oyTop + oh * (0.24f + r * 0.17f)
+                        drawLine(Color(0xFF7B4820), Offset(ox + ow * 0.2f, ry), Offset(ox + ow * 0.8f, ry), 3f * scale)
+                    }
+                }
+                Biome.VOLCANO -> {
+                    // Obsidian basalt cliff with glowing lava veins
+                    path.reset()
+                    path.moveTo(ox, groundY)
+                    path.lineTo(ox + ow * 0.08f, oyTop + oh * 0.14f)
+                    path.lineTo(ox + ow * 0.44f, oyTop)
+                    path.lineTo(ox + ow * 0.88f, oyTop + oh * 0.10f)
+                    path.lineTo(ox + ow, groundY)
+                    path.close()
+                    drawPath(path, Color(0xFF2B181E))
+                    drawPath(path, SolarOrange, style = Stroke(3.2f * scale))
+                    drawLine(LavaRed, Offset(ox + ow * 0.28f, oyTop + oh * 0.22f), Offset(ox + ow * 0.56f, oyTop + oh * 0.65f), 5f * scale)
+                }
+                Biome.GLACIER -> {
+                    // Towering glacier ice monolith
+                    path.reset()
+                    path.moveTo(ox, groundY)
+                    path.lineTo(ox + ow * 0.14f, oyTop + oh * 0.14f)
+                    path.lineTo(ox + ow * 0.52f, oyTop)
+                    path.lineTo(ox + ow * 0.90f, oyTop + oh * 0.18f)
+                    path.lineTo(ox + ow, groundY)
+                    path.close()
+                    drawPath(path, Color(0xFF6CD3F5))
+                    drawPath(path, Color.White, style = Stroke(3.2f * scale))
+                    drawLine(Color.White.copy(alpha = 0.7f), Offset(ox + ow * 0.34f, oyTop + oh * 0.12f), Offset(ox + ow * 0.22f, groundY - 24f * scale), 6f * scale)
+                }
+                Biome.COSMIC -> {
+                    // Alien obsidian security vault wall
+                    drawRoundRect(Color(0xFF26124A), Offset(ox + ow * 0.04f, oyTop + oh * 0.02f), Size(ow * 0.92f, oh * 0.98f), CornerRadius(8f * scale))
+                    drawRoundRect(CyanEnergy, Offset(ox + ow * 0.04f, oyTop + oh * 0.02f), Size(ow * 0.92f, oh * 0.98f), CornerRadius(8f * scale), style = Stroke(3.4f * scale))
+                    for (b in 0 until 4) {
+                        val by = oyTop + oh * (0.18f + b * 0.20f)
+                        drawLine(Color(0xFFB56BFF), Offset(ox + ow * 0.14f, by), Offset(ox + ow * 0.86f, by), 4.5f * scale)
+                    }
+                }
             }
 
-            // Lush towering layered canopies forming an unmistakable forest wall
-            drawCircle(CanopyDark, ow * 0.44f, Offset(ox + ow * 0.18f, oyTop + oh * 0.26f))
-            drawCircle(CanopyDark, ow * 0.44f, Offset(ox + ow * 0.84f, oyTop + oh * 0.24f))
-            drawCircle(CanopyMid, ow * 0.52f, Offset(ox + ow * 0.50f, oyTop + oh * 0.14f))
-            drawCircle(CanopyBright, ow * 0.34f, Offset(ox + ow * 0.36f, oyTop + oh * 0.08f))
-            drawCircle(CanopyBright, ow * 0.28f, Offset(ox + ow * 0.68f, oyTop + oh * 0.18f))
-
-            // Glowing Amber Breakable Fracture Lines on the lower trunks!
+            // Glowing Fracture Lines + Pulsing Cyan DASH >> Arrows (always clear readability!)
             val crackY = groundY - 58f * scale
             drawLine(BrightGold, Offset(ox + ow * 0.18f, crackY - 26f * scale), Offset(ox + ow * 0.46f, crackY + 4f * scale), 4.2f * scale)
             drawLine(BrightGold, Offset(ox + ow * 0.46f, crackY + 4f * scale), Offset(ox + ow * 0.28f, crackY + 34f * scale), 4.2f * scale)
             drawLine(WarmAmber, Offset(ox + ow * 0.78f, crackY - 18f * scale), Offset(ox + ow * 0.54f, crackY + 12f * scale), 4.2f * scale)
             drawLine(WarmAmber, Offset(ox + ow * 0.54f, crackY + 12f * scale), Offset(ox + ow * 0.82f, crackY + 38f * scale), 4.2f * scale)
 
-            // Pulsing cyan forward DASH >> indicator arrows right at dino height!
             val pulse = 0.65f + 0.35f * sin(animTime * 12f).toFloat()
             val arrowColor = CyanEnergy.copy(alpha = pulse)
             val ay = groundY - 46f * scale
@@ -568,122 +672,6 @@ private fun DrawScope.drawObstacle(
     }
 }
 
-private fun DrawScope.drawBoss(boss: BossState, path: Path, groundY: Float, scale: Float) {
-    val bx = boss.x * GameEngine.WORLD_WIDTH * scale
-    val byBottom = groundY - boss.y * scale
-    val bodyCol = if (boss.hitFlash > 0.15f) Color.White else boss.type.primaryColor
-    val accentCol = if (boss.hitFlash > 0.15f) WarmAmber else boss.type.accentColor
-    val bob = sin(boss.animTime * (if (boss.phaseTwo) 11f else 5f)).toFloat() * 6f * scale
-    val corner = if (boss.type == BossType.DRAKOBLOXXER) 2f * scale else 18f * scale
-
-    // Subtle glowing aura behind boss
-    drawCircle(accentCol.copy(alpha = if (boss.phaseTwo) 0.25f else 0.14f), 118f * scale, Offset(bx, byBottom - 78f * scale + bob))
-
-    if (boss.telegraphTimer > 0f) {
-        val alpha = 0.4f + 0.55f * abs(sin(boss.animTime * 28f))
-        val warnY = when (boss.pendingAttack) {
-            BossAttack.BEAM_HIGH -> groundY - 68f * scale
-            BossAttack.FIREBALL_LOW, BossAttack.SHOCKWAVE_SLAM -> groundY - 26f * scale
-            BossAttack.PARRY_ORB -> groundY - 48f * scale
-            else -> groundY - 56f * scale
-        }
-        drawLine(
-            (if (boss.pendingAttack == BossAttack.PARRY_ORB) CyanEnergy else LavaRed).copy(alpha = alpha),
-            Offset(0f, warnY),
-            Offset(bx - 40f * scale, warnY),
-            if (boss.pendingAttack == BossAttack.PARRY_ORB) 5.5f * scale else 3.5f * scale,
-            pathEffect = if (boss.pendingAttack == BossAttack.PARRY_ORB) null
-            else PathEffect.dashPathEffect(floatArrayOf(18f * scale, 12f * scale), boss.animTime * 80f),
-        )
-    }
-
-    val bodyW = 108f * scale
-    val bodyH = 116f * scale
-    drawRoundRect(bodyCol, Offset(bx - bodyW * 0.42f, byBottom - bodyH + bob), Size(bodyW, bodyH), CornerRadius(corner))
-    drawRoundRect(accentCol, Offset(bx - bodyW * 0.42f, byBottom - bodyH + bob), Size(bodyW, bodyH), CornerRadius(corner), style = Stroke(3.6f * scale))
-
-    drawRoundRect(bodyCol, Offset(bx - bodyW * 0.72f, byBottom - bodyH - 34f * scale + bob), Size(90f * scale, 62f * scale), CornerRadius(corner))
-    drawRoundRect(accentCol, Offset(bx - bodyW * 0.72f, byBottom - bodyH - 34f * scale + bob), Size(90f * scale, 62f * scale), CornerRadius(corner), style = Stroke(3.6f * scale))
-
-    when (boss.type) {
-        BossType.DRAKOBLOXXER -> {
-            for (i in 0 until 4) {
-                val sx = bx - 30f * scale + i * 24f * scale
-                val sy = byBottom - bodyH - 34f * scale + bob
-                path.reset()
-                path.moveTo(sx, sy); path.lineTo(sx + 10f * scale, sy - 30f * scale); path.lineTo(sx + 20f * scale, sy); path.close()
-                drawPath(path, accentCol)
-                drawPath(path, InkOutline, style = Stroke(2.2f * scale))
-            }
-            for (t in 0 until 3) {
-                val tx = bx - bodyW * 0.68f + t * 18f * scale
-                val ty = byBottom - bodyH + 14f * scale + bob
-                path.reset()
-                path.moveTo(tx, ty); path.lineTo(tx + 7f * scale, ty + 14f * scale); path.lineTo(tx + 14f * scale, ty); path.close()
-                drawPath(path, Color.White)
-            }
-        }
-        BossType.MAMMOTH_COLOSSUS -> {
-            path.reset()
-            path.moveTo(bx - bodyW * 0.68f, byBottom - bodyH + 6f * scale + bob)
-            path.quadraticTo(bx - bodyW * 1.15f, byBottom - bodyH + 40f * scale + bob, bx - bodyW * 1.05f, byBottom - bodyH - 18f * scale + bob)
-            drawPath(path, Color(0xFFFFF4E0), style = Stroke(11f * scale, cap = StrokeCap.Round))
-            drawPath(path, InkOutline, style = Stroke(3f * scale, cap = StrokeCap.Round))
-        }
-        BossType.VELOCI_NINJA -> {
-            path.reset()
-            path.moveTo(bx + 12f * scale, byBottom - bodyH - 14f * scale + bob)
-            path.lineTo(bx + 76f * scale, byBottom - bodyH - 22f * scale + sin(boss.animTime * 14f).toFloat() * 14f * scale)
-            path.lineTo(bx + 68f * scale, byBottom - bodyH - 6f * scale + bob)
-            path.close()
-            drawPath(path, DinoGreen)
-        }
-        BossType.TRICERA_BLITZ -> {
-            path.reset()
-            path.moveTo(bx - bodyW * 0.65f, byBottom - bodyH - 18f * scale + bob)
-            path.lineTo(bx - bodyW * 1.06f, byBottom - bodyH - 42f * scale + bob)
-            path.lineTo(bx - bodyW * 0.55f, byBottom - bodyH + 6f * scale + bob)
-            path.close()
-            drawPath(path, BrightGold)
-            drawPath(path, InkOutline, style = Stroke(2.8f * scale))
-        }
-        BossType.PTERO_STORM -> {
-            val wingFlap = sin(boss.animTime * 9f).toFloat() * 32f * scale
-            path.reset()
-            path.moveTo(bx + 10f * scale, byBottom - 78f * scale + bob)
-            path.lineTo(bx + 94f * scale, byBottom - 160f * scale + wingFlap)
-            path.lineTo(bx + 66f * scale, byBottom - 35f * scale + bob)
-            path.close()
-            drawPath(path, bodyCol)
-            drawPath(path, accentCol, style = Stroke(3f * scale))
-        }
-        else -> {
-            for (i in 0 until 3) {
-                val sx = bx + (i * 22f - 10f) * scale
-                val sy = byBottom - bodyH - 32f * scale + bob
-                path.reset()
-                path.moveTo(sx, sy); path.lineTo(sx + 10f * scale, sy - 22f * scale); path.lineTo(sx + 20f * scale, sy); path.close()
-                drawPath(path, accentCol)
-                drawPath(path, InkOutline, style = Stroke(2.4f * scale))
-            }
-        }
-    }
-
-    // Glowing Visor Eye + Chest Core
-    drawRoundRect(accentCol, Offset(bx - bodyW * 0.62f, byBottom - bodyH - 14f * scale + bob), Size(32f * scale, 11f * scale), CornerRadius(3f * scale))
-    drawCircle(accentCol, 18f * scale, Offset(bx - 12f * scale, byBottom - 58f * scale + bob))
-    drawCircle(Color.White, 8f * scale, Offset(bx - 12f * scale, byBottom - 58f * scale + bob))
-
-    if (boss.staggerTimer > 0f) {
-        drawOval(
-            BrightGold,
-            Offset(bx - 64f * scale, byBottom - bodyH - 56f * scale + bob),
-            Size(72f * scale, 22f * scale),
-            style = Stroke(4f * scale, pathEffect = PathEffect.dashPathEffect(floatArrayOf(12f, 8f), boss.animTime * 90f)),
-        )
-    }
-}
-
 private fun DrawScope.drawProjectile(p: Projectile, groundY: Float, scale: Float, animTime: Float) {
     val px = p.x * scale
     val py = groundY - p.y * scale
@@ -691,15 +679,17 @@ private fun DrawScope.drawProjectile(p: Projectile, groundY: Float, scale: Float
 
     when (p.kind) {
         ProjectileKind.BOSS_ORB_PARRY -> {
+            val col = p.tint ?: CyanEnergy
             val pulse = 1f + sin(animTime * 22f).toFloat() * 0.14f
-            drawCircle(CyanEnergy.copy(alpha = 0.28f), r * 1.65f * pulse, Offset(px, py))
+            drawCircle(col.copy(alpha = 0.30f), r * 1.65f * pulse, Offset(px, py))
             drawCircle(Color.White, r * 1.0f * pulse, Offset(px, py))
-            drawCircle(CyanEnergy, r * 1.15f * pulse, Offset(px, py), style = Stroke(4.5f * scale))
+            drawCircle(col, r * 1.15f * pulse, Offset(px, py), style = Stroke(4.5f * scale))
             drawCircle(BrightGold, r * 0.44f, Offset(px, py))
         }
         ProjectileKind.BOSS_FIREBALL -> {
-            drawCircle(LavaRed.copy(alpha = 0.35f), r * 1.45f, Offset(px, py))
-            drawCircle(SolarOrange, r * 1.05f, Offset(px, py))
+            val col = p.tint ?: SolarOrange
+            drawCircle(col.copy(alpha = 0.35f), r * 1.5f, Offset(px, py))
+            drawCircle(col, r * 1.05f, Offset(px, py))
             drawCircle(BrightGold, r * 0.45f, Offset(px + r * 0.2f, py))
         }
         ProjectileKind.PLAYER_BOLT -> {
