@@ -224,6 +224,7 @@ class DinoRepository(context: Context) {
             totalParries = json.optInt("totalParries", 0),
             totalDucks = json.optInt("totalDucks", 0),
             claimedAchievements = claimedAchs,
+            lastAmberRushDay = json.optInt("lastAmberRushDay", 0),
         )
     }.getOrNull()
 
@@ -313,6 +314,7 @@ class DinoRepository(context: Context) {
         put("totalParries", data.totalParries)
         put("totalDucks", data.totalDucks)
         put("claimedAchievements", JSONArray(data.claimedAchievements.toList()))
+        put("lastAmberRushDay", data.lastAmberRushDay)
     }.toString()
 
     companion object {

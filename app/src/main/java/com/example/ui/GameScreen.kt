@@ -3,7 +3,9 @@ package com.example.ui
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.scaleIn
@@ -48,14 +50,18 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.input.pointer.pointerInput
+import kotlinx.coroutines.delay
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
@@ -567,6 +573,36 @@ fun GameScreen(
             }
         }
 
+        // Boss Defeated Celebration Banner (during boss collapse animation)
+        AnimatedVisibility(
+            visible = hud.bossDefeatedBanner && hud.phase == GamePhase.PLAYING,
+            enter = scaleIn(animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)) + fadeIn(),
+            exit = fadeOut(),
+            modifier = Modifier.align(Alignment.Center),
+        ) {
+            Surface(
+                color = ObsidianNight.copy(alpha = 0.94f),
+                border = BorderStroke(2.5.dp, AmberGold),
+                shape = RoundedCornerShape(16.dp),
+            ) {
+                Column(
+                    modifier = Modifier.padding(horizontal = 24.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(
+                        text = "CHEFE DERROTADO!",
+                        style = MaterialTheme.typography.headlineMedium.copy(fontWeight = FontWeight.Bold),
+                        color = AmberGold,
+                    )
+                    Text(
+                        text = "Prepare-se para escolher sua carta...",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = CreamText,
+                    )
+                }
+            }
+        }
+
         // Active World Event Banner (Terremoto / Tempestade de Pedras / Estouro da Manada / Ventania / Eclipse)
         AnimatedVisibility(
             visible = hud.activeEvent != WorldEventType.NONE && hud.phase == GamePhase.PLAYING,
@@ -688,16 +724,34 @@ fun GameScreen(
             }
         }
 
-        // Widescreen Landscape 3-Column Card Draft Overlay
+        // Widescreen Landscape 3-Column Card Draft Overlay (with anti-misclick delay & staggered reveal!)
+        var draftUnlocked by remember { mutableStateOf(false) }
+        var draftRevealed by remember { mutableStateOf(false) }
+        LaunchedEffect(hud.phase) {
+            if (hud.phase == GamePhase.DRAFT) {
+                draftUnlocked = false
+                draftRevealed = false
+                delay(120L)
+                draftRevealed = true
+                delay(830L)
+                draftUnlocked = true
+            } else {
+                draftUnlocked = false
+                draftRevealed = false
+            }
+        }
         AnimatedVisibility(
             visible = hud.phase == GamePhase.DRAFT,
-            enter = fadeIn() + scaleIn(animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy)),
-            exit = fadeOut(),
+            enter = fadeIn(tween(260)) + scaleIn(
+                initialScale = 0.92f,
+                animationSpec = spring(dampingRatio = Spring.DampingRatioMediumBouncy),
+            ),
+            exit = fadeOut(tween(180)),
         ) {
             Box(
                 modifier = Modifier
                     .fillMaxSize()
-                    .background(ObsidianNight.copy(alpha = 0.90f))
+                    .background(ObsidianNight.copy(alpha = 0.92f))
                     .windowInsetsPadding(WindowInsets.safeDrawing),
                 contentAlignment = Alignment.Center,
             ) {
@@ -717,19 +771,57 @@ fun GameScreen(
                         style = MaterialTheme.typography.headlineLarge,
                         color = CreamText,
                     )
-                    Spacer(Modifier.height(14.dp))
+                    Spacer(Modifier.height(6.dp))
+                    Surface(
+                        color = if (draftUnlocked) DinoEmerald.copy(alpha = 0.18f) else AmberGold.copy(alpha = 0.18f),
+                        border = BorderStroke(1.dp, if (draftUnlocked) DinoEmerald else AmberGold),
+                        shape = RoundedCornerShape(999.dp),
+                    ) {
+                        Text(
+                            text = if (draftUnlocked) "Escolha 1 carta!" else "Aguarde...",
+                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                            color = if (draftUnlocked) DinoEmerald else AmberGold,
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 4.dp),
+                        )
+                    }
+                    Spacer(Modifier.height(12.dp))
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .widthIn(max = 860.dp),
                         horizontalArrangement = Arrangement.spacedBy(12.dp),
                     ) {
-                        hud.draftOptions.forEach { card ->
+                        hud.draftOptions.forEachIndexed { idx, card ->
+                            val cardAlpha by animateFloatAsState(
+                                targetValue = if (draftRevealed) (if (draftUnlocked) 1f else 0.78f) else 0f,
+                                animationSpec = tween(durationMillis = 360, delayMillis = idx * 90),
+                                label = "draft_card_alpha_$idx",
+                            )
+                            val cardOffsetY by animateFloatAsState(
+                                targetValue = if (draftRevealed) 0f else 48f,
+                                animationSpec = spring(
+                                    dampingRatio = Spring.DampingRatioMediumBouncy,
+                                    stiffness = Spring.StiffnessMediumLow,
+                                ),
+                                label = "draft_card_y_$idx",
+                            )
+                            val cardScale by animateFloatAsState(
+                                targetValue = if (draftRevealed) (if (draftUnlocked) 1f else 0.96f) else 0.85f,
+                                animationSpec = tween(durationMillis = 300, delayMillis = idx * 80),
+                                label = "draft_card_scale_$idx",
+                            )
                             RogueliteCardItem(
                                 card = card,
                                 currentStacks = hud.activeCards[card.id] ?: 0,
-                                onClick = { onPickCard(card) },
-                                modifier = Modifier.weight(1f),
+                                onClick = { if (draftUnlocked) onPickCard(card) },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .graphicsLayer {
+                                        alpha = cardAlpha
+                                        translationY = cardOffsetY
+                                        scaleX = cardScale
+                                        scaleY = cardScale
+                                    },
                                 compact = false,
                             )
                         }

@@ -147,6 +147,8 @@ class GameEngine(
     private var lastBossEndDistance: Float = 0f
     private var bossWarningTimer: Float = 0f
     private var bossDefeatedBannerTimer: Float = 0f
+    private var bossDeathTimer: Float = 0f
+    private var bossDeathBurstAccum: Float = 0f
     private var bossRotation: List<BossType> = BossType.entries
     private val recentPatterns = ArrayDeque<Int>(3)
 
@@ -308,7 +310,7 @@ class GameEngine(
         fury = 0f
         isOverdrive = false
         overdriveTimer = 0f
-        modeTimeRemainingSec = if (mode == GameMode.AMBER_RUSH) 60f else 0f
+        modeTimeRemainingSec = if (mode == GameMode.AMBER_RUSH) 45f else 0f
 
         activeEvent = WorldEventType.NONE
         eventTimeRemaining = 0f
@@ -345,12 +347,14 @@ class GameEngine(
         lastBossEndDistance = 0f
         bossWarningTimer = 0f
         bossDefeatedBannerTimer = 0f
+        bossDeathTimer = 0f
+        bossDeathBurstAccum = 0f
         cometTimer = 4.2f
         drakoBreathTimer = 3.0f
         boneTurretTimer = 2.2f
         autoBoltTimer = 2.0f
         spawnTimer = 1.1f
-        amberSpawnTimer = if (mode == GameMode.AMBER_RUSH) 0.55f else 1.4f
+        amberSpawnTimer = if (mode == GameMode.AMBER_RUSH) 1.05f else 1.4f
         runFinalized = false
         completedMissionsThisRun = emptyList()
 
@@ -601,7 +605,7 @@ class GameEngine(
                 1f + 0.65f * cardCount(CardId.METEOR_WARD)
             } else 1f
             val futureMult = if (cardCount(CardId.FUTURE_SHIELD) > 0) 1.8f else 1f
-            val relicShellMult = if (activeRelic == RelicId.GUARDIAN_SHELL) 1.30f else 1f
+            val relicShellMult = if (activeRelic == RelicId.GUARDIAN_SHELL) 1.40f else 1f
             shieldRechargeTimer += dt * eventWardMult * futureMult * relicShellMult
             if (shieldRechargeTimer >= rechargeMax) {
                 shieldRechargeTimer = 0f
@@ -628,14 +632,19 @@ class GameEngine(
         // Speed calculation: Classic increases VERY gently and caps at a fair 580f!
         dangerLevel = 1 + (distanceFloat / 190f).toInt()
         val chronoCardScale = 1f - (cardCount(CardId.SHELLY_CHRONO) * 0.10f).coerceAtMost(0.25f)
-        val relicSpeedScale = if (activeRelic == RelicId.CHRONO_COMPASS) 0.92f else 1f
+        val relicSpeedScale = if (activeRelic == RelicId.CHRONO_COMPASS) 0.90f else 1f
         val chronoScale = chronoCardScale * relicSpeedScale
+        val chaosCap = when (difficulty) {
+            Difficulty.NORMAL -> 740f
+            Difficulty.HARD -> 820f
+            Difficulty.CHAOS -> 910f
+        }
         val baseTarget = when {
             mode == GameMode.CLASSIC -> (340f + distanceFloat * 0.22f).coerceAtMost(580f)
-            mode == GameMode.AMBER_RUSH -> (480f + distanceFloat * 0.16f).coerceAtMost(660f)
-            mode == GameMode.ONE_HIT_DASH -> ((530f + distanceFloat * 0.48f).coerceAtMost(1020f)) * chronoScale
+            mode == GameMode.AMBER_RUSH -> (440f + distanceFloat * 0.14f).coerceAtMost(600f)
+            mode == GameMode.ONE_HIT_DASH -> ((510f + distanceFloat * 0.36f).coerceAtMost(880f)) * chronoScale
             tutorialStep != TutorialStep.NONE -> 335f
-            else -> ((difficulty.baseSpeed + distanceFloat * 0.42f * difficulty.speedScale).coerceAtMost(980f * difficulty.speedScale)) * chronoScale
+            else -> ((difficulty.baseSpeed + distanceFloat * 0.34f * difficulty.speedScale).coerceAtMost(chaosCap)) * chronoScale
         }
         val overdriveBoost = if (isOverdrive) 1.15f else 1.0f
         val duckBoost = if (isDucking && dinoY <= 2f) {
@@ -671,7 +680,7 @@ class GameEngine(
             return
         }
 
-        // Amber Rush 60s countdown timer
+        // Amber Rush 45s countdown timer (nerfed & 1x/day)
         if (mode == GameMode.AMBER_RUSH) {
             modeTimeRemainingSec = (modeTimeRemainingSec - dt).coerceAtLeast(0f)
             if (modeTimeRemainingSec <= 0f) {
@@ -751,19 +760,21 @@ class GameEngine(
         } else if (mode == GameMode.AMBER_RUSH) {
             spawnTimer -= dt
             if (spawnTimer <= 0f) {
-                val spawnX = WORLD_WIDTH + 60f
-                if (canSpawnAt(spawnX, max(440f, currentSpeed * 0.85f))) {
-                    if (Random.nextFloat() < 0.42f) {
-                        obstacles.add(Obstacle(idSeq++, ObstacleKind.BOUNCY_MUSHROOM, spawnX, 0f, 64f, 42f))
-                        for (i in 0 until 5) {
-                            addPickupSafe(Pickup(idSeq++, PickupKind.BIG_AMBER, spawnX + 120f + i * 56f, 205f + sin(i * 0.7f) * 30f, 3, bobPhase = i * 0.4f))
+                val spawnX = WORLD_WIDTH + 90f
+                if (canSpawnAt(spawnX, max(500f, currentSpeed * 0.95f))) {
+                    val roll = Random.nextFloat()
+                    when {
+                        roll < 0.20f -> {
+                            obstacles.add(Obstacle(idSeq++, ObstacleKind.BOUNCY_MUSHROOM, spawnX, 0f, 64f, 42f))
+                            for (i in 0 until 3) {
+                                addPickupSafe(Pickup(idSeq++, PickupKind.AMBER, spawnX + 130f + i * 58f, 200f + sin(i * 0.8f) * 24f, 1, bobPhase = i * 0.4f))
+                            }
                         }
-                    } else if (Random.nextFloat() < 0.5f) {
-                        obstacles.add(Obstacle(idSeq++, ObstacleKind.CACTUS_SMALL, spawnX, 0f, 40f, 56f))
-                    } else {
-                        obstacles.add(Obstacle(idSeq++, ObstacleKind.FALLING_LOG, spawnX, 48f, 118f, 40f))
+                        roll < 0.48f -> obstacles.add(Obstacle(idSeq++, ObstacleKind.BARREL_STACK, spawnX, 0f, 76f, 152f, destructible = true))
+                        roll < 0.76f -> obstacles.add(Obstacle(idSeq++, ObstacleKind.CACTUS_SMALL, spawnX, 0f, 40f, 56f))
+                        else -> obstacles.add(Obstacle(idSeq++, ObstacleKind.FALLING_LOG, spawnX, 48f, 118f, 40f))
                     }
-                    spawnTimer = 1.25f + Random.nextFloat() * 0.45f
+                    spawnTimer = 1.35f + Random.nextFloat() * 0.45f
                 } else {
                     spawnTimer = 0.25f
                 }
@@ -771,29 +782,31 @@ class GameEngine(
         } else if (boss == null) {
             spawnTimer -= dt
             if (spawnTimer <= 0f) {
-                val baseInterval = (1.58f - dangerLevel * 0.09f).coerceAtLeast(0.84f) / difficulty.speedScale
+                val baseInterval = (1.64f - dangerLevel * 0.07f).coerceAtLeast(0.95f) / difficulty.speedScale
                 if (spawnObstaclePattern()) {
-                    spawnTimer = baseInterval * (0.88f + Random.nextFloat() * 0.28f)
+                    spawnTimer = baseInterval * (0.90f + Random.nextFloat() * 0.28f)
                 } else {
-                    spawnTimer = 0.22f
+                    spawnTimer = 0.24f
                 }
             }
         } else {
             updateBoss(dt)
         }
 
-        amberSpawnTimer -= dt
-        if (amberSpawnTimer <= 0f) {
-            spawnAmberArc()
-            amberSpawnTimer = when {
-                mode == GameMode.AMBER_RUSH -> 0.68f + Random.nextFloat() * 0.25f
-                mode == GameMode.CLASSIC -> 2.5f + Random.nextFloat() * 1.1f
-                activeEvent == WorldEventType.INK_ECLIPSE -> 1.15f + Random.nextFloat() * 1.1f
-                else -> 1.95f + Random.nextFloat() * 1.1f
+        if (boss?.isDying != true) {
+            amberSpawnTimer -= dt
+            if (amberSpawnTimer <= 0f) {
+                spawnAmberArc()
+                amberSpawnTimer = when {
+                    mode == GameMode.AMBER_RUSH -> 1.15f + Random.nextFloat() * 0.40f
+                    mode == GameMode.CLASSIC -> 2.5f + Random.nextFloat() * 1.1f
+                    activeEvent == WorldEventType.INK_ECLIPSE -> 1.15f + Random.nextFloat() * 1.1f
+                    else -> 1.95f + Random.nextFloat() * 1.1f
+                }
             }
-        }
 
-        if (mode != GameMode.CLASSIC) updateAutoCardAttacks(dt)
+            if (mode != GameMode.CLASSIC) updateAutoCardAttacks(dt)
+        }
 
         updateObstacles(dt, effSpeed)
         updateProjectiles(dt)
@@ -876,8 +889,8 @@ class GameEngine(
 
     private fun ensureDashReadyForTreeWall() {
         // Never trap the player in front of an impassable wall of trees with a long dash cooldown!
-        if (dashCooldownTimer > 0.45f) {
-            dashCooldownTimer = 0.45f
+        if (dashCooldownTimer > 0.12f) {
+            dashCooldownTimer = 0.12f
         }
     }
 
@@ -1224,7 +1237,7 @@ class GameEngine(
                 spawnFloatingText(dinoX + 30f, 82f, "SÍSMICO!", Color(0xFFFFB830), 1.15f)
             }
             if (firedAnyShot) {
-                slamShotCooldownTimer = if (activeRelic == RelicId.METEOR_RING) 1.3f else SLAM_SHOT_COOLDOWN_SEC
+                slamShotCooldownTimer = if (activeRelic == RelicId.METEOR_RING) 1.15f else SLAM_SHOT_COOLDOWN_SEC
             }
         }
     }
@@ -1313,9 +1326,10 @@ class GameEngine(
     }
 
     private fun spawnObstaclePattern(): Boolean {
-        val spawnX = WORLD_WIDTH + 60f
-        // Enforce generous fair minimum horizontal gap between consecutive hazards
-        val minGap = max(480f, currentSpeed * 0.88f)
+        val spawnX = WORLD_WIDTH + 90f
+        val wallSpawnX = WORLD_WIDTH + 180f
+        // Enforce generous fair minimum horizontal gap scaled to speed so Chaos is always reactable
+        val minGap = max(520f, currentSpeed * 1.08f)
         if (!canSpawnAt(spawnX, minGap)) return false
 
         // Pick a non-repetitive pattern (avoids last 2 patterns!)
@@ -1326,15 +1340,16 @@ class GameEngine(
 
         when (pattern) {
             0 -> {
+                if (!canSpawnAt(wallSpawnX, max(640f, currentSpeed * 1.28f))) return false
                 ensureDashReadyForTreeWall()
-                obstacles.add(Obstacle(idSeq++, ObstacleKind.TREE_TRUNK, spawnX, 0f, 112f, 270f, destructible = true))
-                spawnTimer += 0.38f
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.TREE_TRUNK, wallSpawnX, 0f, 112f, 270f, destructible = true))
+                spawnTimer += 0.50f
             }
             1 -> obstacles.add(Obstacle(idSeq++, ObstacleKind.CRACKED_ROCK, spawnX, 0f, 60f, 56f, destructible = true))
             2 -> obstacles.add(Obstacle(idSeq++, ObstacleKind.FALLING_LOG, spawnX, 48f, 122f, 40f))
             3 -> {
                 obstacles.add(Obstacle(idSeq++, ObstacleKind.SPIKE_ARCH, spawnX, 48f, 176f, 38f))
-                spawnTimer += 0.32f
+                spawnTimer += 0.36f
             }
             4 -> {
                 obstacles.add(Obstacle(idSeq++, ObstacleKind.BOUNCY_MUSHROOM, spawnX, 0f, 64f, 42f))
@@ -1349,34 +1364,37 @@ class GameEngine(
             7 -> obstacles.add(Obstacle(idSeq++, ObstacleKind.LASER_GATE, spawnX, 50f, 96f, 38f))
             8 -> {
                 // Fair combo: Jump cactus -> generous gap -> Smash biome giant wall!
-                val comboGap = max(470f, currentSpeed * 0.88f)
-                obstacles.add(Obstacle(idSeq++, ObstacleKind.CACTUS_SMALL, spawnX, 0f, 40f, 58f))
+                if (!canSpawnAt(wallSpawnX, max(640f, currentSpeed * 1.28f))) return false
+                val comboGap = max(620f, currentSpeed * 1.15f)
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.CACTUS_SMALL, wallSpawnX, 0f, 40f, 58f))
                 ensureDashReadyForTreeWall()
-                obstacles.add(Obstacle(idSeq++, ObstacleKind.TREE_TRUNK, spawnX + comboGap, 0f, 112f, 270f, destructible = true))
-                spawnTimer += 0.9f
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.TREE_TRUNK, wallSpawnX + comboGap, 0f, 112f, 270f, destructible = true))
+                spawnTimer += 1.05f
             }
             9 -> {
                 // Fair combo: Duck log -> generous gap -> Jump tall cactus!
-                val comboGap = max(460f, currentSpeed * 0.84f)
+                val comboGap = max(540f, currentSpeed * 0.98f)
                 obstacles.add(Obstacle(idSeq++, ObstacleKind.FALLING_LOG, spawnX, 48f, 118f, 40f))
                 obstacles.add(Obstacle(idSeq++, ObstacleKind.CACTUS_TALL, spawnX + comboGap, 0f, 48f, 82f))
-                spawnTimer += 0.85f
+                spawnTimer += 0.92f
             }
             10 -> {
                 // Double-jump OR Dash through barrel/crate stack!
-                obstacles.add(Obstacle(idSeq++, ObstacleKind.BARREL_STACK, spawnX, 0f, 76f, 152f, destructible = true))
-                spawnTimer += 0.42f
+                if (!canSpawnAt(wallSpawnX, max(640f, currentSpeed * 1.28f))) return false
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.BARREL_STACK, wallSpawnX, 0f, 76f, 152f, destructible = true))
+                spawnTimer += 0.52f
             }
             11 -> {
-                val comboGap = max(460f, currentSpeed * 0.86f)
-                obstacles.add(Obstacle(idSeq++, ObstacleKind.CACTUS_SMALL, spawnX, 0f, 40f, 54f))
-                obstacles.add(Obstacle(idSeq++, ObstacleKind.BARREL_STACK, spawnX + comboGap, 0f, 76f, 152f, destructible = true))
-                spawnTimer += 0.82f
+                if (!canSpawnAt(wallSpawnX, max(640f, currentSpeed * 1.28f))) return false
+                val comboGap = max(620f, currentSpeed * 1.15f)
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.CACTUS_SMALL, wallSpawnX, 0f, 40f, 54f))
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.BARREL_STACK, wallSpawnX + comboGap, 0f, 76f, 152f, destructible = true))
+                spawnTimer += 1.0f
             }
             else -> {
                 obstacles.add(Obstacle(idSeq++, ObstacleKind.CACTUS_TALL, spawnX, 0f, 48f, 82f))
-                obstacles.add(Obstacle(idSeq++, ObstacleKind.HIGH_PTERO, spawnX + 340f, 168f, 72f, 40f))
-                spawnTimer += 0.4f
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.HIGH_PTERO, spawnX + 360f, 168f, 72f, 40f))
+                spawnTimer += 0.45f
             }
         }
         return true
@@ -1385,12 +1403,12 @@ class GameEngine(
     private fun spawnAmberArc() {
         val startX = WORLD_WIDTH + 60f
         val isRush = mode == GameMode.AMBER_RUSH
-        val count = if (isRush) 6 else if (activeEvent == WorldEventType.INK_ECLIPSE || Random.nextFloat() < 0.4f) 5 else 3
-        val lowArc = Random.nextFloat() < (if (isRush) 0.35f else 0.45f)
+        val count = if (isRush) 3 else if (activeEvent == WorldEventType.INK_ECLIPSE || Random.nextFloat() < 0.4f) 5 else 3
+        val lowArc = Random.nextFloat() < (if (isRush) 0.45f else 0.45f)
         for (i in 0 until count) {
             val t = i.toFloat() / max(1, count - 1)
-            val y = if (lowArc) 26f else 42f + sin(t * kotlin.math.PI).toFloat() * (if (isRush) 125f else 105f)
-            val isBig = if (isRush) (i % 2 == 0) else (i == count / 2 && Random.nextFloat() < 0.35f)
+            val y = if (lowArc) 26f else 42f + sin(t * kotlin.math.PI).toFloat() * (if (isRush) 115f else 105f)
+            val isBig = if (isRush) false else (i == count / 2 && Random.nextFloat() < 0.35f)
             addPickupSafe(
                 Pickup(
                     id = idSeq++,
@@ -1446,6 +1464,24 @@ class GameEngine(
         val b = boss ?: return
         b.animTime += dt
         b.hitFlash = max(0f, b.hitFlash - dt * 5f)
+        if (b.isDying) {
+            bossDeathTimer -= dt
+            bossDeathBurstAccum += dt
+            b.deathProgress = ((2.1f - bossDeathTimer) / 2.1f).coerceIn(0f, 1f)
+            val bx = b.x * WORLD_WIDTH
+            if (bossDeathBurstAccum >= 0.18f) {
+                bossDeathBurstAccum = 0f
+                val ox = bx + (Random.nextFloat() - 0.5f) * 130f
+                val oy = b.y + 40f + Random.nextFloat() * 115f
+                burstParticles(ox, oy, 10, if (Random.nextBoolean()) Color(0xFFFFD15C) else Color(0xFFFF6B2B), 380f)
+                addShockwaveSafe(Shockwave(ox, oy, 10f, 150f, Color(0xFFFFB830), 0.35f, 0.35f))
+                shakeIntensity = max(shakeIntensity, 10f)
+            }
+            if (bossDeathTimer <= 0f) {
+                onBossDefeated(b)
+            }
+            return
+        }
         b.entryProgress = min(1f, b.entryProgress + dt * 0.9f)
         val targetX = when (b.type) {
             BossType.VELOCI_NINJA -> 0.74f + sin(b.animTime * 3.1f).toFloat() * 0.09f
@@ -1591,7 +1627,7 @@ class GameEngine(
             }
             BossAttack.BARREL_TOSS -> {
                 shakeIntensity = 8f
-                obstacles.add(Obstacle(idSeq++, ObstacleKind.BARREL_STACK, bx + 20f, 0f, 74f, 148f, destructible = true))
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.BARREL_STACK, max(bx + 20f, dinoX + 580f), 0f, 74f, 148f, destructible = true))
             }
             BossAttack.LIGHTNING_RAIN -> {
                 for (i in 0 until 3) {
@@ -1622,8 +1658,14 @@ class GameEngine(
 
     private fun damageBoss(amount: Float, label: String? = null) {
         val b = boss ?: return
-        val hunterMult = 1f + cardCount(CardId.BOSS_HUNTER) * 0.22f + (if (activeRelic == RelicId.HUNTER_FANG) 0.35f else 0f)
-        var dmg = (if (b.staggerTimer > 0f) amount * 1.45f else amount) * hunterMult
+        if (b.isDying) return
+        val hunterMult = 1f + cardCount(CardId.BOSS_HUNTER) * 0.22f + (if (activeRelic == RelicId.HUNTER_FANG) 0.40f else 0f)
+        val dinoBossMult = when (skin.id) {
+            DinoSkinId.DRAKOBLOXXER -> 1.20f
+            DinoSkinId.THERI_CLAW -> 1.15f
+            else -> 1f
+        }
+        var dmg = (if (b.staggerTimer > 0f) amount * 1.45f else amount) * hunterMult * dinoBossMult
         val critLevel = cardCount(CardId.DOUBLE_CRIT)
         val isCrit = critLevel > 0 && Random.nextFloat() < (0.25f * critLevel).coerceAtMost(0.65f)
         if (isCrit) {
@@ -1640,7 +1682,33 @@ class GameEngine(
             isCrit -> spawnFloatingText(bx - 24f, b.y + 165f, "CRÍTICO! -${dmg.toInt()}", Color(0xFFFFD84D), 1.32f)
             label != null -> spawnFloatingText(bx - 20f, b.y + 155f, "$label -${dmg.toInt()}", Color(0xFFFFD15C), 1.15f)
         }
-        if (b.hp <= 0f) onBossDefeated(b)
+        if (b.hp <= 0f) startBossDeath(b)
+    }
+
+    private fun startBossDeath(b: BossState) {
+        if (b.isDying) return
+        b.hp = 0f
+        b.isDying = true
+        b.deathProgress = 0f
+        b.telegraphTimer = 0f
+        b.pendingAttack = BossAttack.NONE
+        bossDeathTimer = 2.1f
+        bossDeathBurstAccum = 0.2f
+        bossDefeatedBannerTimer = 2.2f
+        invulnTimer = max(invulnTimer, 3.0f)
+        obstacles.forEach { it.dead = true }
+        projectiles.forEach { it.dead = true }
+        obstacles.clear()
+        projectiles.clear()
+        hitstopTimer = 0.08f
+        shakeIntensity = 22f
+        screenFlashAlpha = 0.55f
+        screenFlashColor = Color(0xFFFFD15C)
+        sound.playBossDefeat()
+        val bx = b.x * WORLD_WIDTH
+        burstParticles(bx, b.y + 90f, 28, Color(0xFFFFB830), 500f)
+        addShockwaveSafe(Shockwave(bx, b.y + 90f, 20f, 380f, Color(0xFFFFD15C), 0.55f, 0.55f))
+        spawnFloatingText(bx - 30f, b.y + 165f, "DERROTADO!", Color(0xFFFFD15C), 1.45f)
     }
 
     private fun onBossDefeated(b: BossState) {
@@ -1781,10 +1849,11 @@ class GameEngine(
                 continue
             }
 
+            val isAnkyloLow = mode != GameMode.CLASSIC && skin.id == DinoSkinId.ANKYLO_IRON
             // Special non-damaging world objects
             if (obs.kind == ObstacleKind.SHELTER_ARCH) {
-                // Only hurt if standing tall and hitting the roof edge!
-                if (!isDucking && dinoBox.overlaps(Box4(obs.x + 8f, 56f, obs.x + obs.width - 8f, 96f))) {
+                // Only hurt if standing tall and hitting the roof edge (Anquilo is low enough to walk straight under!)
+                if (!isDucking && !isAnkyloLow && dinoBox.overlaps(Box4(obs.x + 8f, 56f, obs.x + obs.width - 8f, 96f))) {
                     if (tutorialStep == TutorialStep.NONE && invulnTimer <= 0f && dashTimer <= 0f) {
                         dinoVy = -180f
                         spawnFloatingText(dinoX, dinoY + 90f, "ABAIXA ↓!", Color(0xFFFFB830), 1.0f)
@@ -1822,12 +1891,40 @@ class GameEngine(
                 continue
             }
 
+            // Guarantee Dash readiness when a giant wall is approaching (for non-Tricera dinos)
+            val isTriceraAutoSmash = mode != GameMode.CLASSIC && skin.id == DinoSkinId.TRICERA_STEEL
+            if (!isTriceraAutoSmash && mode != GameMode.CLASSIC && obs.kind == ObstacleKind.TREE_TRUNK &&
+                obs.x > dinoX && obs.x < dinoX + currentSpeed * 0.55f && dashCooldownTimer > 0f
+            ) {
+                dashCooldownTimer = 0f
+            }
+
             // Standard collision check
             val obsBox = Box4(obs.x + 8f, obs.y + 4f, obs.x + obs.width - 8f, obs.y + obs.height - 6f)
+            val isOverhangingHazard = obs.kind == ObstacleKind.FALLING_LOG || obs.kind == ObstacleKind.SPIKE_ARCH ||
+                obs.kind == ObstacleKind.LOW_PTERO || obs.kind == ObstacleKind.LASER_GATE
             if (obsBox.overlaps(dinoBox)) {
                 if (isSheltered && obs.kind == ObstacleKind.STORM_ROCK) continue
+                // Anquilo-Clava passes safely underneath overhanging obstacles without needing to crouch!
+                if (isAnkyloLow && isOverhangingHazard && dinoY <= 8f) {
+                    if (!obs.passed) {
+                        obs.passed = true
+                        runDucks++
+                        addCombo(1, 2.8f)
+                        addFury(9f)
+                        sound.playNearMiss()
+                        spawnFloatingText(dinoX + 8f, dinoY + 72f, "BAIXINHO!", Color(0xFFFFB830), 0.98f)
+                    }
+                    continue
+                }
                 val isWallOrStack = obs.kind == ObstacleKind.TREE_TRUNK || obs.kind == ObstacleKind.BARREL_STACK
-                if (dashTimer > 0f || echoTimer > 0f || isOverdrive || (isSlamming && obs.destructible && !isWallOrStack)) {
+                val triceraHornBreak = isTriceraAutoSmash && (isWallOrStack || obs.kind == ObstacleKind.CRACKED_ROCK)
+                if (triceraHornBreak) {
+                    onObstacleSmashed(obs)
+                    spawnFloatingText(obs.x + obs.width * 0.3f, (obs.y + min(obs.height, 120f)) + 38f, "CHIFRADA!", Color(0xFF4F8BFF), 1.15f)
+                    hitstopTimer = 0.03f
+                    shakeIntensity = 9f
+                } else if (dashTimer > 0f || echoTimer > 0f || isOverdrive || (isSlamming && obs.destructible && !isWallOrStack)) {
                     onObstacleSmashed(obs)
                     hitstopTimer = 0.03f
                     shakeIntensity = 8f
@@ -1870,10 +1967,9 @@ class GameEngine(
                     sound.playBossDefeat()
                 }
 
-                val isDuckHazard = obs.kind == ObstacleKind.LOW_PTERO || obs.kind == ObstacleKind.LASER_GATE ||
-                    obs.kind == ObstacleKind.FALLING_LOG || obs.kind == ObstacleKind.SPIKE_ARCH
+                val isDuckHazard = isOverhangingHazard
                 val agileBonus = cardCount(CardId.AGILE_DUCK)
-                if (isDuckHazard && isDucking) {
+                if (isDuckHazard && (isDucking || (isAnkyloLow && dinoY <= 8f))) {
                     runDucks++
                     addCombo(2, 3.2f)
                     addFury(11f + agileBonus * 3.5f)
@@ -2129,10 +2225,14 @@ class GameEngine(
         val cardMult = 1f + cardCount(CardId.GOLDEN_AMBER) * 0.35f
         val greedMult = if (cardCount(CardId.GREED_ECLIPSE) > 0) 2f else 1f
         val eclipseMult = if (activeEvent == WorldEventType.INK_ECLIPSE) 2f else 1f
-        val modeAmberMult = if (mode == GameMode.ONE_HIT_DASH) 2f else 1f
+        val modeAmberMult = when (mode) {
+            GameMode.ONE_HIT_DASH -> 2f
+            GameMode.AMBER_RUSH -> 0.6f
+            else -> 1f
+        }
         val masteryMult = 1f + (masteredPerk?.amberBonus ?: 0f)
-        val relicAmberMult = if (activeRelic == RelicId.AMBER_HEART) 1.15f else 1f
-        val upgradeMult = 1f + (saveSnapshot.upgradeLevels[UpgradeId.AMBER_FORTUNE] ?: 0) * 0.18f
+        val relicAmberMult = if (activeRelic == RelicId.AMBER_HEART) 1.20f else 1f
+        val upgradeMult = 1f + (saveSnapshot.upgradeLevels[UpgradeId.AMBER_FORTUNE] ?: 0) * 0.20f
         val gain = max(1, (base * difficulty.amberMultiplier * (1f + skin.amberBonus) * cardMult * greedMult * eclipseMult * modeAmberMult * masteryMult * relicAmberMult * upgradeMult).toInt())
         amberEarned += gain
         scoreFloat += gain * 15f
@@ -2141,15 +2241,15 @@ class GameEngine(
     private fun addCombo(delta: Int, refreshSeconds: Float) {
         combo += delta
         if (combo > maxCombo) maxCombo = combo
-        val relicComboBonus = if (activeRelic == RelicId.CHRONO_COMPASS) 1.5f else 0f
+        val relicComboBonus = if (activeRelic == RelicId.CHRONO_COMPASS) 2.0f else 0f
         comboDecayTimer = max(comboDecayTimer, refreshSeconds + relicComboBonus)
     }
 
     private fun addFury(base: Float) {
         if (isOverdrive) return
         val frenzyMult = if (combo >= 10 && cardCount(CardId.COMBO_FRENZY) > 0) 0.20f * cardCount(CardId.COMBO_FRENZY) else 0f
-        val relicFuryMult = if (activeRelic == RelicId.HUNTER_FANG) 0.25f else 0f
-        val mult = 1f + cardCount(CardId.ETERNAL_FURY) * 0.25f + (saveSnapshot.upgradeLevels[UpgradeId.FURY_IGNITION] ?: 0) * 0.14f + frenzyMult + relicFuryMult
+        val relicFuryMult = if (activeRelic == RelicId.HUNTER_FANG) 0.30f else 0f
+        val mult = 1f + cardCount(CardId.ETERNAL_FURY) * 0.25f + (saveSnapshot.upgradeLevels[UpgradeId.FURY_IGNITION] ?: 0) * 0.16f + frenzyMult + relicFuryMult
         fury = (fury + base * mult).coerceAtMost(100f)
         if (fury >= 100f) activateOverdrive()
     }
@@ -2180,8 +2280,8 @@ class GameEngine(
         val masteryDash = masteredPerk?.dashBonus ?: 0f
         var cd = 2.05f * (1f - skin.dashBonus - masteryDash).coerceAtLeast(0.45f)
         repeat(wind) { cd *= 0.78f }
-        cd *= (1f - engine * 0.08f)
-        if (activeRelic == RelicId.STORM_FEATHER) cd *= 0.82f
+        cd *= (1f - engine * 0.09f)
+        if (activeRelic == RelicId.STORM_FEATHER) cd *= 0.78f
         if (combo >= 10 && cardCount(CardId.COMBO_FRENZY) > 0) cd *= 0.75f
         if (isOverdrive) cd *= 0.55f
         return cd.coerceAtLeast(0.45f)
@@ -2189,7 +2289,8 @@ class GameEngine(
 
     private fun damageMultiplier(): Float =
         1f + cardCount(CardId.REX_SOVEREIGNTY) * 0.28f + (masteredPerk?.damageBonus ?: 0f) +
-            (if (activeRelic == RelicId.METEOR_RING) 0.20f else 0f) +
+            (if (skin.id == DinoSkinId.PACHY_RAM) 0.10f else 0f) +
+            (if (activeRelic == RelicId.METEOR_RING) 0.25f else 0f) +
             (if (isOverdrive) 0.35f else 0f)
 
     private fun cardCount(id: CardId): Int = activeCards[id] ?: 0

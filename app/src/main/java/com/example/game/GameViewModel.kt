@@ -80,7 +80,16 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
     fun startMode(mode: GameMode) {
         _selectedMode.value = mode
-        val save = _saveData.value
+        var save = _saveData.value
+        if (mode == GameMode.AMBER_RUSH) {
+            if (!save.canPlayAmberRushToday()) {
+                sound.playHit()
+                return
+            }
+            save = save.copy(lastAmberRushDay = ProgressionCatalog.todayKey())
+            _saveData.value = save
+            repo.save(save)
+        }
         val shouldPlayTutorial = mode == GameMode.CHAOS && !save.tutorialCompleted
         engine.startRun(
             selectedDifficulty = if (mode == GameMode.CLASSIC) Difficulty.NORMAL else _selectedDifficulty.value,

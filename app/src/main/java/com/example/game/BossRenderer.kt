@@ -30,42 +30,76 @@ fun DrawScope.drawReworkedBoss(
 ) {
     val bx = boss.x * GameEngine.WORLD_WIDTH * scale
     val byBottom = groundY - boss.y * scale
-    val bodyCol = if (boss.hitFlash > 0.15f) Color.White else boss.type.primaryColor
-    val accentCol = if (boss.hitFlash > 0.15f) BossAmber else boss.type.accentColor
-    val bob = sin(boss.animTime * (if (boss.phaseTwo) 11f else 5.2f)).toFloat() * 5.5f * scale
+    val deathT = if (boss.isDying) boss.deathProgress.coerceIn(0f, 1f) else 0f
+    val deathFlash = boss.isDying && (sin(boss.animTime * 46f) > 0f)
+    val bodyCol = if (boss.hitFlash > 0.15f || deathFlash) Color.White else boss.type.primaryColor
+    val accentCol = if (boss.hitFlash > 0.15f || deathFlash) BossRed else boss.type.accentColor
+    val bob = if (boss.isDying) 0f else sin(boss.animTime * (if (boss.phaseTwo) 11f else 5.2f)).toFloat() * 5.5f * scale
 
     // Ground contact shadow (except pure flyers fade it softer)
-    val shadowAlpha = if (boss.type == BossType.PTERO_STORM || boss.type == BossType.MECHA_ASTEROID) 0.16f else 0.34f
+    val baseShadowAlpha = if (boss.type == BossType.PTERO_STORM || boss.type == BossType.MECHA_ASTEROID) 0.16f else 0.34f
+    val shadowAlpha = baseShadowAlpha * (1f - deathT * 0.85f)
     drawOval(
         color = Color.Black.copy(alpha = shadowAlpha),
         topLeft = Offset(bx - 76f * scale, groundY - 8f * scale),
         size = Size(152f * scale, 18f * scale),
     )
 
-    // Phase aura behind boss
-    drawCircle(
-        color = accentCol.copy(alpha = if (boss.phaseTwo) 0.28f else 0.13f),
-        radius = (if (boss.phaseTwo) 128f else 110f) * scale,
-        center = Offset(bx, byBottom - 82f * scale + bob),
-    )
+    // Phase aura behind boss (fades during defeat)
+    if (!boss.isDying) {
+        drawCircle(
+            color = accentCol.copy(alpha = if (boss.phaseTwo) 0.28f else 0.13f),
+            radius = (if (boss.phaseTwo) 128f else 110f) * scale,
+            center = Offset(bx, byBottom - 82f * scale + bob),
+        )
+    }
 
-    // Attack-specific visual telegraph
-    if (boss.telegraphTimer > 0f) {
+    // Attack-specific visual telegraph (hidden once defeated)
+    if (!boss.isDying && boss.telegraphTimer > 0f) {
         drawBossTelegraph(boss, bx, byBottom, groundY, scale)
     }
 
-    when (boss.type) {
-        BossType.REXO -> drawRexoBoss(bx, byBottom + bob, scale, bodyCol, accentCol, boss.animTime, boss.phaseTwo, path)
-        BossType.VELOCI_NINJA -> drawVelociNinjaBoss(bx, byBottom + bob, scale, bodyCol, accentCol, boss.animTime, boss.phaseTwo, path)
-        BossType.TRICERA_BLITZ -> drawTriceraBlitzBoss(bx, byBottom + bob, scale, bodyCol, accentCol, boss.animTime, boss.phaseTwo, path)
-        BossType.PTERO_STORM -> drawPteroStormBoss(bx, byBottom + bob, scale, bodyCol, accentCol, boss.animTime, boss.phaseTwo, path)
-        BossType.DRAKOBLOXXER -> drawDrakobloxxerBoss(bx, byBottom + bob, scale, bodyCol, accentCol, boss.animTime, boss.phaseTwo, path)
-        BossType.MAMMOTH_COLOSSUS -> drawMammothColossusBoss(bx, byBottom + bob, scale, bodyCol, accentCol, boss.animTime, boss.phaseTwo, path)
-        BossType.MECHA_ASTEROID -> drawMechaAsteroidBoss(bx, byBottom + bob, scale, bodyCol, accentCol, boss.animTime, boss.phaseTwo, path)
+    val shakeX = if (boss.isDying) sin(boss.animTime * 55f).toFloat() * 11f * scale * (1f - deathT * 0.4f) else 0f
+    val sinkY = if (boss.isDying) deathT * 118f * scale else 0f
+    val tiltDeg = if (boss.isDying) deathT * 28f else 0f
+    val bodyAlpha = (1f - deathT * 0.72f).coerceIn(0.2f, 1f)
+
+    withTransform({
+        translate(left = shakeX, top = sinkY)
+        if (boss.isDying) {
+            rotate(degrees = tiltDeg, pivot = Offset(bx, byBottom - 56f * scale))
+        }
+    }) {
+        val drawBodyCol = bodyCol.copy(alpha = bodyAlpha)
+        val drawAccentCol = accentCol.copy(alpha = bodyAlpha)
+        when (boss.type) {
+            BossType.REXO -> drawRexoBoss(bx, byBottom + bob, scale, drawBodyCol, drawAccentCol, boss.animTime, boss.phaseTwo, path)
+            BossType.VELOCI_NINJA -> drawVelociNinjaBoss(bx, byBottom + bob, scale, drawBodyCol, drawAccentCol, boss.animTime, boss.phaseTwo, path)
+            BossType.TRICERA_BLITZ -> drawTriceraBlitzBoss(bx, byBottom + bob, scale, drawBodyCol, drawAccentCol, boss.animTime, boss.phaseTwo, path)
+            BossType.PTERO_STORM -> drawPteroStormBoss(bx, byBottom + bob, scale, drawBodyCol, drawAccentCol, boss.animTime, boss.phaseTwo, path)
+            BossType.DRAKOBLOXXER -> drawDrakobloxxerBoss(bx, byBottom + bob, scale, drawBodyCol, drawAccentCol, boss.animTime, boss.phaseTwo, path)
+            BossType.MAMMOTH_COLOSSUS -> drawMammothColossusBoss(bx, byBottom + bob, scale, drawBodyCol, drawAccentCol, boss.animTime, boss.phaseTwo, path)
+            BossType.MECHA_ASTEROID -> drawMechaAsteroidBoss(bx, byBottom + bob, scale, drawBodyCol, drawAccentCol, boss.animTime, boss.phaseTwo, path)
+        }
     }
 
-    // Stagger halo stars when hit by explosive parry
-    if (boss.staggerTimer > 0f) {
+    // Expanding fiery explosion rings while boss collapses
+    if (boss.isDying) {
+        val center = Offset(bx + shakeX, byBottom - 76f * scale + sinkY * 0.45f)
+        for (i in 0 until 3) {
+            val phase = ((deathT * 2.2f + i * 0.34f) % 1f)
+            val ringRadius = (26f + phase * 155f) * scale
+            val ringAlpha = (1f - phase).coerceIn(0f, 1f) * 0.85f
+            val ringColor = if (i % 2 == 0) BossGold else BossOrange
+            drawCircle(
+                color = ringColor.copy(alpha = ringAlpha),
+                radius = ringRadius,
+                center = center,
+                style = Stroke(width = (8f * (1f - phase) + 2f) * scale),
+            )
+        }
+    } else if (boss.staggerTimer > 0f) {
+        // Stagger halo stars when hit by explosive parry
         drawOval(
             BossGold,
             Offset(bx - 64f * scale, byBottom - 182f * scale + bob),

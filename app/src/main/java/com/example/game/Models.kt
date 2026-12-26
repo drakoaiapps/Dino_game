@@ -17,7 +17,7 @@ enum class AppScreen {
 enum class GameMode(val label: String, val shortLabel: String, val subtitle: String, val accent: Color) {
     CHAOS("CAOS / DIFICULDADE", "CAOS", "Cartas, chefes e eventos", Color(0xFFFF7A2E)),
     CLASSIC("CLÁSSICO", "CLÁSSICO", "Só pulo • vel. suave", Color(0xFF2CE6FF)),
-    AMBER_RUSH("CORRIDA DO OURO", "OURO 60s", "Chuva de Âmbar • sem chefe", Color(0xFFFFC93C)),
+    AMBER_RUSH("CORRIDA DO OURO", "OURO 1x/D", "45s • 1x por dia • Âmbar reduzido", Color(0xFFFFC93C)),
     BOSS_GAUNTLET("ARENA DE CHEFES", "ARENA", "Chefes seguidos + 2 cartas", Color(0xFFFF4663)),
     ONE_HIT_DASH("MODO INSTINTO", "INSTINTO", "1 vida • Dash 0.55s • 3x pts", Color(0xFFB56BFF)),
 }
@@ -60,8 +60,8 @@ enum class Difficulty(
         id = "hard",
         label = "DIFÍCIL",
         subtitle = "2 vidas • +50% âmbar",
-        baseSpeed = 500f,
-        speedScale = 1.16f,
+        baseSpeed = 475f,
+        speedScale = 1.10f,
         baseHearts = 2,
         startShield = false,
         amberMultiplier = 1.5f,
@@ -73,8 +73,8 @@ enum class Difficulty(
         id = "chaos",
         label = "CAOS",
         subtitle = "1 vida + escudo • +120% âmbar",
-        baseSpeed = 565f,
-        speedScale = 1.3f,
+        baseSpeed = 515f,
+        speedScale = 1.20f,
         baseHearts = 1,
         startShield = true,
         amberMultiplier = 2.2f,
@@ -501,10 +501,12 @@ data class PlayerSaveData(
     val totalParries: Int = 0,
     val totalDucks: Int = 0,
     val claimedAchievements: Set<String> = emptySet(),
+    val lastAmberRushDay: Int = 0,
 ) {
     fun allDinosUnlocked(): Boolean = GameCatalog.skins.all { it.id in unlockedSkins }
     fun canTriggerShellyEnding(): Boolean =
         allDinosUnlocked() && classicMaxDistance >= GameCatalog.ENDING_TARGET_METERS && maxDistance >= GameCatalog.ENDING_TARGET_METERS
+    fun canPlayAmberRushToday(): Boolean = lastAmberRushDay != ProgressionCatalog.todayKey()
     fun isCharacterSkinUnlocked(dinoId: DinoSkinId, skinId: String): Boolean {
         if (skinId.endsWith("_original")) return true
         return skinId in (unlockedCharacterSkins[dinoId] ?: emptySet())
@@ -754,6 +756,8 @@ data class BossState(
     var entryProgress: Float = 0f,
     var animTime: Float = 0f,
     var attackIndex: Int = 0,
+    var isDying: Boolean = false,
+    var deathProgress: Float = 0f,
 )
 
 enum class BossAttack {

@@ -448,7 +448,7 @@ fun HomeScreen(
                         val bestText = when (m) {
                             GameMode.CHAOS -> "Rec: ${saveData.bestScore}"
                             GameMode.CLASSIC -> "${saveData.classicMaxDistance}m"
-                            GameMode.AMBER_RUSH -> "Rec: ${saveData.amberRushBest}Â"
+                            GameMode.AMBER_RUSH -> if (saveData.canPlayAmberRushToday()) "1x/DIA • PRONTO" else "HOJE: FEITO"
                             GameMode.BOSS_GAUNTLET -> "Rec: ${saveData.gauntletBestBosses} chefes"
                             GameMode.ONE_HIT_DASH -> "Rec: ${saveData.instinctBestScore}"
                         }
@@ -539,19 +539,26 @@ fun HomeScreen(
                 }
 
                 // Primary Launch Button for the selected mode!
+                val isAmberRushLocked = selectedMode == GameMode.AMBER_RUSH && !saveData.canPlayAmberRushToday()
                 Button(
                     onClick = { if (selectedMode == GameMode.CLASSIC) onPlayClassic() else onPlay() },
+                    enabled = !isAmberRushLocked,
                     modifier = Modifier
                         .fillMaxWidth()
                         .height(54.dp)
                         .testTag("play_button"),
                     shape = RoundedCornerShape(16.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = selectedMode.accent, contentColor = ObsidianNight),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = selectedMode.accent,
+                        contentColor = ObsidianNight,
+                        disabledContainerColor = CardSlate,
+                        disabledContentColor = MutedSand,
+                    ),
                 ) {
                     Icon(Icons.Filled.PlayArrow, contentDescription = null, modifier = Modifier.size(26.dp))
                     Spacer(Modifier.width(6.dp))
                     Text(
-                        text = "JOGAR ${selectedMode.shortLabel}",
+                        text = if (isAmberRushLocked) "VOLTE AMANHÃ (1x/DIA)" else "JOGAR ${selectedMode.shortLabel}",
                         style = MaterialTheme.typography.titleLarge.copy(
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 1.sp,
