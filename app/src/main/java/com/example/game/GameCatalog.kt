@@ -4,7 +4,8 @@ import androidx.compose.ui.graphics.Color
 
 object GameCatalog {
     const val DIG_COOLDOWN_MS: Long = 60L * 60L * 1000L // 1 hour
-    const val ENDING_TARGET_METERS: Int = 1_000_000
+    const val ENDING_TARGET_SCORE: Int = 1_000_000
+    const val SECRET_TIME_MACHINE_METERS: Float = 1_000_000f
 
     val cards: List<CardDef> = listOf(
         // COMUNS
@@ -603,13 +604,108 @@ object GameCatalog {
             bonusStarterCard = CardId.ANCESTRAL_COMET,
             amberBonus = 0.35f,
         ),
+        DinoSkin(
+            id = DinoSkinId.DILO,
+            name = "Dilo-Veneno",
+            speciesLabel = "Dilofossauro",
+            title = "Gola Fluorescente",
+            perkLabel = "Cuspe Ácido • Gola Tóxica • 100% Fúria: Leque",
+            cost = 460,
+            primary = Color(0xFF4BE84D),
+            secondary = Color(0xFF1A6E29),
+            belly = Color(0xFFE7FFD1),
+            accent = Color(0xFFFF40C5),
+            bodyShape = DinoBodyShape.DILOPHOSAURUS,
+            starterCard = CardId.AGILE_DUCK,
+        ),
+        DinoSkin(
+            id = DinoSkinId.DIMETRO,
+            name = "Dimetro-Brasa",
+            speciesLabel = "Dimetrodon",
+            title = "Vela do Permiano",
+            perkLabel = "Fúria +22% • +15% Âmbar • Onda Escaldante",
+            cost = 640,
+            primary = Color(0xFFFF6D38),
+            secondary = Color(0xFF9E2C12),
+            belly = Color(0xFFFFE5B8),
+            accent = Color(0xFFFFD84D),
+            bodyShape = DinoBodyShape.DIMETRODON,
+            starterCard = CardId.ETERNAL_FURY,
+            amberBonus = 0.15f,
+            hasSail = true,
+        ),
+        DinoSkin(
+            id = DinoSkinId.KENTO,
+            name = "Kentro-Espinho",
+            speciesLabel = "Kentrossauro",
+            title = "Bastião de Espinhos",
+            perkLabel = "Parry Espinhoso • Escudo • Salva de Espinhos",
+            cost = 1040,
+            primary = Color(0xFF39D99B),
+            secondary = Color(0xFF156E52),
+            belly = Color(0xFFD9FFF0),
+            accent = Color(0xFFFF9838),
+            bodyShape = DinoBodyShape.KENTROSAURUS,
+            starterCard = CardId.EXPLOSIVE_PARRY,
+            hasPlates = true,
+        ),
+        DinoSkin(
+            id = DinoSkinId.GIGA,
+            name = "Giga-Alfa",
+            speciesLabel = "Giganotossauro",
+            title = "Colosso da Patagônia",
+            perkLabel = "+25% Dano Chefe • +1 Vida • Frenesi Alfa",
+            cost = 1950,
+            primary = Color(0xFFD93848),
+            secondary = Color(0xFF6B1422),
+            belly = Color(0xFFFFD4C7),
+            accent = Color(0xFFFFC93C),
+            bodyShape = DinoBodyShape.GIGANOTOSAURUS,
+            starterCard = CardId.BOSS_HUNTER,
+            extraHeart = 1,
+        ),
+        DinoSkin(
+            id = DinoSkinId.RENO_CERATOPS,
+            name = "Reno-Ceratops",
+            speciesLabel = "Tricera Natalino",
+            title = "Evento de Dezembro",
+            perkLabel = "Chifres + Estrelas • +35% Âmbar • Chuva Presente",
+            cost = 1200,
+            christmasCost = 35,
+            isChristmasExclusive = true,
+            primary = Color(0xFFBA7543),
+            secondary = Color(0xFF6E3D1C),
+            belly = Color(0xFFFFF0DB),
+            accent = Color(0xFFFF3855),
+            bodyShape = DinoBodyShape.WINTER_CERATOPS,
+            starterCard = CardId.GOLDEN_AMBER,
+            amberBonus = 0.35f,
+            hasHorns = true,
+        ),
+        DinoSkin(
+            id = DinoSkinId.FROST_REX,
+            name = "Glacial-Rex",
+            speciesLabel = "T-Rex Natalino",
+            title = "Evento de Dezembro",
+            perkLabel = "+1 Vida • Escudo Gelo • Nevasca de Natal",
+            cost = 1650,
+            christmasCost = 55,
+            isChristmasExclusive = true,
+            primary = Color(0xFF5CE1FF),
+            secondary = Color(0xFF1F66A3),
+            belly = Color(0xFFFFFFFF),
+            accent = Color(0xFFFF3855),
+            bodyShape = DinoBodyShape.FROST_REX,
+            starterCard = CardId.OBSIDIAN_SHIELD,
+            extraHeart = 1,
+            dashBonus = 0.14f,
+        ),
     )
 
     val skinMap: Map<DinoSkinId, DinoSkin> = skins.associateBy { it.id }
+    val regularSkins: List<DinoSkin> = skins.filter { !it.isChristmasExclusive }
+    val christmasSkins: List<DinoSkin> = skins.filter { it.isChristmasExclusive }
 
-    // Per-character skins and Mastery missions now live in CharacterCatalog.kt
-
-    // 8 Collectible Museum Fossils from the Dig Minigame!
     val fossils: List<FossilDef> = listOf(
         FossilDef("ammonite_gold", "Amonita Dourada", "Era da Shelly", "Uma concha espiral brilhante idêntica ao chapéu da Shelly!", Color(0xFFFFC93C), 45),
         FossilDef("drako_claw", "Garra Vermelha", "Bloco 2008", "Garra quadrada lendária que parece feita de peças antigas.", Color(0xFFE82B2B), 55),
@@ -621,12 +717,30 @@ object GameCatalog {
         FossilDef("crystal_heart", "Coração Cristal", "Desconhecida", "Um fóssil vivo usado na pesquisa secreta do futuro.", Color(0xFF2CE58B), 80),
     )
 
+    val introStorySlides: List<StorySlide> = listOf(
+        StorySlide(
+            speaker = "???",
+            title = "UM CLARÃO NO VALE...",
+            text = "Há 66 milhões de anos, antes dos meteoros cruzarem o céu, uma pesquisadora misteriosa caiu entre as samambaias...",
+        ),
+        StorySlide(
+            speaker = "SHELLY",
+            title = "OI, CORREDOR!",
+            text = "Eu sou a Shelly! Meu aparelho quebrou bem aqui, mas este lugar é incrível — cheio de dinossauros vivos e Âmbar brilhante!",
+        ),
+        StorySlide(
+            speaker = "SHELLY",
+            title = "NOSSA MISSÃO",
+            text = "Vamos correr juntos, catalogar cada espécie no meu Caderno e desvendar os mistérios da Pré-História!",
+        ),
+    )
+
     // Shelly's Future Story Cutscene ("Final?" — To Be Continued!)
     val shellyEndingSlides: List<StorySlide> = listOf(
         StorySlide(
             speaker = "SHELLY",
             title = "DESCOBERTA COMPLETA!",
-            text = "Uau!! Você liberou todos os 13 dinossauros e registrou dados no Clássico e na Dificuldade!",
+            text = "Uau!! Você liberou todos os 17 dinossauros regulares e bateu 1.000.000 de pontos no Clássico e na Dificuldade!",
         ),
         StorySlide(
             speaker = "SHELLY",
@@ -636,32 +750,60 @@ object GameCatalog {
         ),
         StorySlide(
             speaker = "SHELLY",
-            title = "O PROJETO SECRETO",
-            text = "Meu caderno de pesquisas está quase pronto... só falta levar essas amostras pro laboratório do futuro.",
+            title = "O CADERNO COMPLETO",
+            text = "Agora liberei a aba de FÓSSEIS no meu Caderno de Anotações e as 6 Missões de Maestria de cada dino!",
             isFutureScene = true,
         ),
         StorySlide(
             speaker = "SHELLY",
             title = "ATÉ LOGO, AMIGO!",
-            text = "Não é o fim ainda! Guardei um presente especial: minha escavação de fósseis está aberta pra você!",
+            text = "Não é o fim ainda! Minha escavação de fósseis está aberta pra você achar relíquias e skins exclusivas!",
             isFutureScene = true,
         ),
         StorySlide(
             speaker = "CONTINUA...",
-            title = "ESCAVAÇÃO LIBERADA!",
-            text = "Você ganhou +1 Moeda de Fóssil! A cada 1 hora dá pra cavar e achar fósseis, skins e cartas secretas!",
+            title = "MAESTRIA & ESCAVAÇÃO!",
+            text = "Você ganhou +1 Moeda de Fóssil! Complete as 6 missões de Maestria de cada dino para liberar sua história e forma evoluída!",
+            isFutureScene = true,
+        ),
+    )
+
+    // Secret Time Machine Ending — 100% hidden until triggered at 1,000,000 meters!
+    val futureSecretEndingSlides: List<StorySlide> = listOf(
+        StorySlide(
+            speaker = "ALERTA TEMPORAL",
+            title = "1.000.000 DE METROS?!",
+            text = "No horizonte impossível do fim da corrida, você encontra uma MÁQUINA DO TEMPO brilhando entre cristais azuis!",
+            isFutureScene = true,
+        ),
+        StorySlide(
+            speaker = "PORTAL 3042",
+            title = "ONDE SHELLY ESTAVA!",
+            text = "O portal se abre para o ANO 3042 — uma metrópole neon flutuante onde Shelly observa os dinossauros em hologramas gigantes!",
+            isFutureScene = true,
+        ),
+        StorySlide(
+            speaker = "SHELLY (3042)",
+            title = "VOCÊ CONSEGUIU MESMO?!",
+            text = "Eu jamais imaginei que alguém correria um milhão de metros até alcançar a fenda do meu laboratório no futuro!",
+            isFutureScene = true,
+        ),
+        StorySlide(
+            speaker = "MODO SECRETO!",
+            title = "FUTURO 3042 DESBLOQUEADO!",
+            text = "Você desbloqueou o modo exclusivo FUTURO 3042 e as Skins Cibernéticas Secretas para seus dinossauros!",
             isFutureScene = true,
         ),
     )
 
     val shellyLobbyQuotes: List<String> = listOf(
-        "Oi! Eu sou a Shelly! Adoro catalogar fósseis... por motivos secretos!",
+        "Oi! Eu sou a Shelly! Já deu uma olhada no meu Caderno de Anotações?",
         "No futuro — digo, nos livros! — falam muito sobre o Drakobloxxer vermelho!",
         "Já tentou o Modo Clássico? Só você e o caminho livre!",
-        "Libere todos os 13 dinos e corra 1.000.000m no Clássico e na Dificuldade!",
-        "Trouxe skins e melhorias incríveis pra minha lojinha!",
+        "Libere os 17 dinos regulares e faça 1.000.000 pts no Clássico e na Dificuldade!",
+        "Toque em qualquer dinossauro para ver uma prévia ao vivo da Passiva e Fúria!",
         "Quebre as muralhas de árvores com DASH pra ganhar Âmbar!",
-        "Dica: segure ↓ nos abrigos durante a tempestade de pedras!",
+        "Dica: entre no abrigo e aguarde alguns segundos até o tremor passar!",
     )
 
     val shellyShopWelcomeQuotes: List<String> = listOf(
@@ -687,8 +829,8 @@ object GameCatalog {
             title = "Vitalidade Fóssil",
             description = "Aumenta os corações máximos em toda partida.",
             maxLevel = 3,
-            baseCost = 220,
-            costStep = 260,
+            baseCost = 280,
+            costStep = 340,
             bonusPerLevel = "+1 Vida",
         ),
         LabUpgrade(
@@ -696,8 +838,8 @@ object GameCatalog {
             title = "Turbina de Dash",
             description = "Reduz permanentemente a recarga da investida.",
             maxLevel = 5,
-            baseCost = 160,
-            costStep = 190,
+            baseCost = 200,
+            costStep = 240,
             bonusPerLevel = "-9% Recarga",
         ),
         LabUpgrade(
@@ -705,8 +847,8 @@ object GameCatalog {
             title = "Núcleo Magnético",
             description = "Puxa fragmentos de âmbar automaticamente de longe.",
             maxLevel = 5,
-            baseCost = 140,
-            costStep = 160,
+            baseCost = 180,
+            costStep = 210,
             bonusPerLevel = "+30% Alcance",
         ),
         LabUpgrade(
@@ -714,8 +856,8 @@ object GameCatalog {
             title = "Fortuna de Âmbar",
             description = "Multiplica o âmbar ganho em corridas e chefes.",
             maxLevel = 5,
-            baseCost = 200,
-            costStep = 240,
+            baseCost = 260,
+            costStep = 310,
             bonusPerLevel = "+20% Âmbar",
         ),
         LabUpgrade(
@@ -723,8 +865,8 @@ object GameCatalog {
             title = "Ignição de Fúria",
             description = "Enche a barra de Modo Fúria muito mais rápido.",
             maxLevel = 5,
-            baseCost = 180,
-            costStep = 210,
+            baseCost = 220,
+            costStep = 260,
             bonusPerLevel = "+16% Fúria",
         ),
     )

@@ -34,6 +34,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         onRunFinished = ::handleRunFinished,
         onCardDiscovered = ::handleCardDiscovered,
         onTutorialCompleted = ::handleTutorialCompleted,
+        onSecretMillionMeters = ::handleSecretMillionMeters,
     )
 
     val hud: StateFlow<GameHudState> = engine.hud
@@ -81,6 +82,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
     fun startMode(mode: GameMode) {
         _selectedMode.value = mode
         var save = _saveData.value
+        if (mode == GameMode.CHAOS && !save.tutorialCompleted && !save.introStorySeen) {
+            _screen.value = AppScreen.STORY_INTRO
+            return
+        }
         if (mode == GameMode.AMBER_RUSH) {
             if (!save.canPlayAmberRushToday()) {
                 sound.playHit()
@@ -123,6 +128,37 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             _saveData.value = updated
             repo.save(updated)
         }
+    }
+
+    private fun handleSecretMillionMeters() {
+        val current = _saveData.value
+        val updated = current.copy(secretMillionMetersReached = true)
+        _saveData.value = updated
+        repo.save(updated)
+        _screen.value = AppScreen.FUTURE_SECRET_ENDING
+    }
+
+    fun completeIntroStory() {
+        val current = _saveData.value
+        val updated = if (!current.introStorySeen) {
+            current.copy(introStorySeen = true).also { repo.save(it) }
+        } else current
+        _saveData.value = updated
+        if (!updated.tutorialCompleted) {
+            startMode(GameMode.CHAOS)
+        } else {
+            _screen.value = AppScreen.MENU
+        }
+    }
+
+    fun completeFutureSecretEnding() {
+        val current = _saveData.value
+        val updated = current.copy(secretMillionMetersReached = true)
+        _saveData.value = updated
+        repo.save(updated)
+        _selectedMode.value = GameMode.FUTURE_3042
+        sound.playBossDefeat()
+        _screen.value = AppScreen.MENU
     }
 
     fun onJump() = engine.onJumpPressed()
@@ -171,15 +207,19 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             _saveData.value = updated
             repo.save(updated)
             sound.playAmber(6)
-        } else if (current.amber >= skin.cost) {
-            val updated = current.copy(
-                amber = current.amber - skin.cost,
-                unlockedSkins = current.unlockedSkins + skin.id,
-                selectedSkin = skin.id,
-            )
-            _saveData.value = updated
-            repo.save(updated)
-            sound.playBossDefeat()
+        } else {
+            if (skin.isChristmasExclusive && !ChristmasEvent.isActive()) return
+            if (current.amber >= skin.cost && current.christmasStars >= skin.christmasCost) {
+                val updated = current.copy(
+                    amber = current.amber - skin.cost,
+                    christmasStars = current.christmasStars - skin.christmasCost,
+                    unlockedSkins = current.unlockedSkins + skin.id,
+                    selectedSkin = skin.id,
+                )
+                _saveData.value = updated
+                repo.save(updated)
+                sound.playBossDefeat()
+            }
         }
     }
 
@@ -194,7 +234,12 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             _saveData.value = updated
             repo.save(updated)
             sound.playAmber(5)
-        } else if (!skin.digOnly && current.amber >= skin.cost) {
+        } else if (!skin.digOnly &&
+            (!skin.christmasOnly || ChristmasEvent.isActive()) &&
+            (!skin.secretFutureOnly || current.secretMillionMetersReached) &&
+            current.amber >= skin.cost &&
+            current.christmasStars >= skin.christmasCost
+        ) {
             val nextUnlockedMap = current.unlockedCharacterSkins.toMutableMap().apply {
                 put(dinoId, (get(dinoId) ?: emptySet()) + skin.id)
             }
@@ -203,6 +248,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             }
             val updated = current.copy(
                 amber = current.amber - skin.cost,
+                christmasStars = current.christmasStars - skin.christmasCost,
                 unlockedCharacterSkins = nextUnlockedMap,
                 selectedCharacterSkin = nextSelected,
             )
@@ -372,9 +418,13 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             _saveData.value = updated
             repo.save(updated)
             sound.playAmber(5)
-        } else if (current.amber >= relic.cost) {
+        } else if ((!relic.christmasOnly || ChristmasEvent.isActive()) &&
+            current.amber >= relic.cost &&
+            current.christmasStars >= relic.christmasCost
+        ) {
             val updated = current.copy(
                 amber = current.amber - relic.cost,
+                christmasStars = current.christmasStars - relic.christmasCost,
                 unlockedRelics = current.unlockedRelics + relic,
                 equippedRelic = relic,
             )
@@ -390,8 +440,10 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         val day = ProgressionCatalog.nextDailyDay(current)
         val reward = ProgressionCatalog.dailyRewards.firstOrNull { it.day == day }
             ?: ProgressionCatalog.dailyRewards.first()
+        val decStars = if (ChristmasEvent.isActive()) 3 else 0
         val updated = current.copy(
             amber = current.amber + reward.amber,
+            christmasStars = current.christmasStars + decStars,
             fossilCoins = current.fossilCoins + reward.fossilCoins,
             lastDailyClaimDay = ProgressionCatalog.todayKey(),
             dailyStreak = day,
@@ -458,6 +510,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
         if (hud.mode == GameMode.CLASSIC) {
             val updated = current.copy(
                 amber = current.amber + hud.amberEarned,
+                christmasStars = current.christmasStars + hud.christmasStarsEarned,
                 classicBestScore = max(current.classicBestScore, hud.score),
                 classicMaxDistance = max(current.classicMaxDistance, hud.distanceMeters),
                 totalRuns = current.totalRuns + 1,
@@ -501,6 +554,7 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
 
         val updated = current.copy(
             amber = current.amber + hud.amberEarned,
+            christmasStars = current.christmasStars + hud.christmasStarsEarned,
             bestScore = max(current.bestScore, hud.score),
             bestScoreNormal = if (hud.mode == GameMode.CHAOS && hud.difficulty == Difficulty.NORMAL) max(current.bestScoreNormal, hud.score) else current.bestScoreNormal,
             bestScoreHard = if (hud.mode == GameMode.CHAOS && hud.difficulty == Difficulty.HARD) max(current.bestScoreHard, hud.score) else current.bestScoreHard,
@@ -508,6 +562,11 @@ class GameViewModel(application: Application) : AndroidViewModel(application) {
             amberRushBest = if (hud.mode == GameMode.AMBER_RUSH) max(current.amberRushBest, hud.amberEarned) else current.amberRushBest,
             gauntletBestBosses = if (hud.mode == GameMode.BOSS_GAUNTLET) max(current.gauntletBestBosses, hud.bossesDefeated) else current.gauntletBestBosses,
             instinctBestScore = if (hud.mode == GameMode.ONE_HIT_DASH) max(current.instinctBestScore, hud.score) else current.instinctBestScore,
+            turboBestScore = if (hud.mode == GameMode.DASH_SURGE) max(current.turboBestScore, hud.score) else current.turboBestScore,
+            stormBestEvents = if (hud.mode == GameMode.STORM_SURVIVAL) max(current.stormBestEvents, hud.eventsSurvived) else current.stormBestEvents,
+            skyBestScore = if (hud.mode == GameMode.HIGH_JUMP) max(current.skyBestScore, hud.score) else current.skyBestScore,
+            christmasBestScore = if (hud.mode == GameMode.CHRISTMAS_BLITZ) max(current.christmasBestScore, hud.score) else current.christmasBestScore,
+            futureBestScore = if (hud.mode == GameMode.FUTURE_3042) max(current.futureBestScore, hud.score) else current.futureBestScore,
             maxDistance = max(current.maxDistance, hud.distanceMeters),
             totalBossesDefeated = current.totalBossesDefeated + hud.bossesDefeated,
             totalRuns = current.totalRuns + 1,

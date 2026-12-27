@@ -30,9 +30,11 @@ import androidx.compose.material.icons.filled.CardGiftcard
 import androidx.compose.material.icons.filled.Construction
 import androidx.compose.material.icons.filled.EmojiEvents
 import androidx.compose.material.icons.filled.MenuBook
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Pets
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Save
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.Style
 import androidx.compose.material.icons.filled.TaskAlt
 import androidx.compose.material.icons.filled.Vibration
@@ -71,6 +73,7 @@ import androidx.compose.ui.unit.sp
 import coil.compose.AsyncImage
 import com.example.R
 import com.example.game.AppScreen
+import com.example.game.ChristmasEvent
 import com.example.game.DailyRewardDef
 import com.example.game.Difficulty
 import com.example.game.GameCatalog
@@ -86,6 +89,7 @@ import com.example.ui.theme.CyanDash
 import com.example.ui.theme.DinoEmerald
 import com.example.ui.theme.DuskSurface
 import com.example.ui.theme.EpicViolet
+import com.example.ui.theme.LavaCrimson
 import com.example.ui.theme.MutedSand
 import com.example.ui.theme.ObsidianNight
 import com.example.ui.theme.SolarOrange
@@ -118,6 +122,7 @@ fun HomeScreen(
         }
     }
     val dailyReady = remember(saveData.lastDailyClaimDay) { ProgressionCatalog.canClaimDaily(saveData) }
+    val decActive = remember { ChristmasEvent.isActive() }
     val previewPainter = if (LocalInspectionMode.current) painterResource(R.drawable.img_dino_hero) else null
     var quoteIdx by remember { mutableIntStateOf(0) }
     var showBackupDialog by remember { mutableStateOf(false) }
@@ -125,6 +130,9 @@ fun HomeScreen(
     val shellyQuote = GameCatalog.shellyLobbyQuotes[quoteIdx % GameCatalog.shellyLobbyQuotes.size]
     val endingReady = saveData.canTriggerShellyEnding() && !saveData.storyEndingSeen
     val digReadyNow = saveData.digUnlocked && System.currentTimeMillis() >= saveData.nextDigAvailableMs
+    val regularOwned = remember(saveData.unlockedSkins) {
+        GameCatalog.regularSkins.count { it.id in saveData.unlockedSkins }
+    }
 
     Box(
         modifier = Modifier
@@ -175,7 +183,7 @@ fun HomeScreen(
                             ),
                     )
 
-                    // Top-left Amber badge + active Relic chip
+                    // Top-left Amber badge + Christmas Stars + active Relic chip
                     Row(
                         modifier = Modifier
                             .align(Alignment.TopStart)
@@ -195,6 +203,22 @@ fun HomeScreen(
                             ) {
                                 Icon(Icons.Rounded.Diamond, contentDescription = null, tint = AmberGold, modifier = Modifier.size(16.dp))
                                 Text("${saveData.amber}", style = MaterialTheme.typography.labelLarge, color = AmberGold)
+                            }
+                        }
+                        if (decActive || saveData.christmasStars > 0) {
+                            Surface(
+                                color = ObsidianNight.copy(alpha = 0.80f),
+                                border = BorderStroke(1.5.dp, LavaCrimson),
+                                shape = RoundedCornerShape(999.dp),
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                ) {
+                                    Icon(Icons.Filled.Star, contentDescription = "Estrelas de Natal", tint = AmberGold, modifier = Modifier.size(14.dp))
+                                    Text("${saveData.christmasStars}", style = MaterialTheme.typography.labelLarge, color = CreamText)
+                                }
                             }
                         }
                         if (saveData.equippedRelic != RelicId.NONE) {
@@ -283,16 +307,31 @@ fun HomeScreen(
                             .align(Alignment.BottomStart)
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                     ) {
-                        Surface(
-                            color = AmberGold,
-                            shape = RoundedCornerShape(6.dp),
-                        ) {
-                            Text(
-                                text = stringResource(R.string.subtitle_offline),
-                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
-                                color = ObsidianNight,
-                                modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
-                            )
+                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Surface(
+                                color = AmberGold,
+                                shape = RoundedCornerShape(6.dp),
+                            ) {
+                                Text(
+                                    text = stringResource(R.string.subtitle_offline),
+                                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                    color = ObsidianNight,
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                )
+                            }
+                            if (decActive) {
+                                Surface(
+                                    color = LavaCrimson,
+                                    shape = RoundedCornerShape(6.dp),
+                                ) {
+                                    Text(
+                                        text = "NATAL • ${ChristmasEvent.badgeText()}",
+                                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp, fontWeight = FontWeight.Bold),
+                                        color = CreamText,
+                                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                                    )
+                                }
+                            }
                         }
                         Spacer(Modifier.height(3.dp))
                         Text(
@@ -309,16 +348,46 @@ fun HomeScreen(
                     }
                 }
 
-                // Interactive Shelly (Dandy's World inspired fossil-shell shopkeeper) dialogue row!
-                ShellyDialogueRow(
-                    quote = shellyQuote,
-                    label = if (saveData.storyEndingSeen) "SHELLY • DO FUTURO" else "SHELLY • TOQUE PRA CONVERSAR",
-                    avatarSize = 54.dp,
-                    onClick = { quoteIdx++ },
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .testTag("shelly_lobby_card"),
-                )
+                // Interactive Shelly + Caderno da Shelly quick button!
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    ShellyDialogueRow(
+                        quote = shellyQuote,
+                        label = if (saveData.storyEndingSeen) "SHELLY • DO FUTURO" else "SHELLY • TOQUE PRA CONVERSAR",
+                        avatarSize = 52.dp,
+                        onClick = { quoteIdx++ },
+                        modifier = Modifier
+                            .weight(1f)
+                            .testTag("shelly_lobby_card"),
+                    )
+                    Surface(
+                        modifier = Modifier
+                            .height(64.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .clickable { onNavigate(AppScreen.NOTEBOOK) }
+                            .testTag("nav_notebook"),
+                        shape = RoundedCornerShape(14.dp),
+                        color = EpicViolet.copy(alpha = 0.24f),
+                        border = BorderStroke(1.5.dp, EpicViolet),
+                    ) {
+                        Column(
+                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.Center,
+                        ) {
+                            Icon(Icons.Filled.MenuBook, contentDescription = "Caderno da Shelly", tint = AmberGold, modifier = Modifier.size(20.dp))
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "CADERNO",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                                color = CreamText,
+                            )
+                        }
+                    }
+                }
 
                 // Shelly's Future Story / Fossil Excavation Entry Banner
                 Surface(
@@ -379,7 +448,7 @@ fun HomeScreen(
                                 text = when {
                                     endingReady -> "Toque para ver a história e ganhar +1 Moeda!"
                                     saveData.digUnlocked -> "Fósseis ${saveData.collectedFossils.size}/${GameCatalog.fossils.size} • Moedas: ${saveData.fossilCoins}"
-                                    else -> "Dinos ${saveData.unlockedSkins.size}/${GameCatalog.skins.size} • Cláss. ${saveData.classicMaxDistance}/1M • Caos ${saveData.maxDistance}/1M"
+                                    else -> "Dinos $regularOwned/${GameCatalog.regularSkins.size} • Cláss. ${saveData.classicBestScore}/1M pts • Caos ${saveData.bestScore}/1M pts"
                                 },
                                 style = MaterialTheme.typography.labelSmall.copy(fontSize = 9.sp),
                                 color = MutedSand,
@@ -398,19 +467,26 @@ fun HomeScreen(
                     .fillMaxHeight(),
                 verticalArrangement = Arrangement.SpaceBetween,
             ) {
-                // Top Row: Stats + Backup + Tutorial Replay + Audio/Haptics toggles
+                // Top Row: Stats + Backup + Intro Replay + Tutorial Replay + Audio/Haptics toggles
                 Row(
                     modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.spacedBy(4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(2.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     StatChip(Icons.Filled.EmojiEvents, "${saveData.bestScore}", AmberGold, Modifier.weight(1f))
-                    StatChip(Icons.Rounded.LocalFireDepartment, "${saveData.totalBossesDefeated}", SolarOrange, Modifier.weight(0.65f))
+                    StatChip(Icons.Rounded.LocalFireDepartment, "${saveData.totalBossesDefeated}", SolarOrange, Modifier.weight(0.62f))
                     IconButton(onClick = { showBackupDialog = true }, modifier = Modifier.testTag("backup_button")) {
                         Icon(
                             imageVector = Icons.Filled.Save,
                             contentDescription = "Backup do Save",
                             tint = AmberGold,
+                        )
+                    }
+                    IconButton(onClick = { onNavigate(AppScreen.STORY_INTRO) }, modifier = Modifier.testTag("intro_story_button")) {
+                        Icon(
+                            imageVector = Icons.Filled.Movie,
+                            contentDescription = "História Inicial",
+                            tint = EpicViolet,
                         )
                     }
                     IconButton(onClick = onStartTutorial, modifier = Modifier.testTag("tutorial_button")) {
@@ -436,21 +512,32 @@ fun HomeScreen(
                     }
                 }
 
-                // 5-Mode Selector Row (CAOS / CLÁSSICO / OURO 60s / ARENA / INSTINTO)
+                // Multi-Mode Selector Row (including Dec Christmas & Secret Future 3042 when unlocked!)
+                val visibleModes = remember(decActive, saveData.secretMillionMetersReached) {
+                    GameMode.entries.filter {
+                        (it != GameMode.CHRISTMAS_BLITZ || decActive) &&
+                            (it != GameMode.FUTURE_3042 || saveData.secretMillionMetersReached)
+                    }
+                }
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
                         .horizontalScroll(rememberScrollState()),
                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                 ) {
-                    GameMode.entries.forEach { m ->
+                    visibleModes.forEach { m ->
                         val active = m == selectedMode
                         val bestText = when (m) {
                             GameMode.CHAOS -> "Rec: ${saveData.bestScore}"
-                            GameMode.CLASSIC -> "${saveData.classicMaxDistance}m"
+                            GameMode.CLASSIC -> "${saveData.classicBestScore} pts"
                             GameMode.AMBER_RUSH -> if (saveData.canPlayAmberRushToday()) "1x/DIA • PRONTO" else "HOJE: FEITO"
                             GameMode.BOSS_GAUNTLET -> "Rec: ${saveData.gauntletBestBosses} chefes"
                             GameMode.ONE_HIT_DASH -> "Rec: ${saveData.instinctBestScore}"
+                            GameMode.DASH_SURGE -> "Rec: ${saveData.turboBestScore}"
+                            GameMode.STORM_SURVIVAL -> "Rec: ${saveData.stormBestEvents} ev."
+                            GameMode.HIGH_JUMP -> "Rec: ${saveData.skyBestScore}"
+                            GameMode.CHRISTMAS_BLITZ -> "Rec: ${saveData.christmasBestScore}"
+                            GameMode.FUTURE_3042 -> "Rec: ${saveData.futureBestScore}"
                         }
                         Surface(
                             modifier = Modifier
@@ -595,10 +682,11 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         val activeSkin = GameCatalog.skinMap[saveData.selectedSkin] ?: GameCatalog.skins.first()
+                        val visibleDinosCount = GameCatalog.skins.count { !it.isChristmasExclusive || decActive || it.id in saveData.unlockedSkins }
                         MenuTile(
                             icon = Icons.Filled.Pets,
                             title = stringResource(R.string.btn_dinos),
-                            subtitle = "${activeSkin.name} (${saveData.unlockedSkins.size}/${GameCatalog.skins.size})",
+                            subtitle = "${activeSkin.name} (${saveData.unlockedSkins.size}/$visibleDinosCount)",
                             accent = CyanDash,
                             onClick = { onNavigate(AppScreen.DINOS) },
                             modifier = Modifier.weight(1f).testTag("nav_dinos"),

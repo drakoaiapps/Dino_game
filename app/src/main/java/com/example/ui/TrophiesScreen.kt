@@ -303,7 +303,7 @@ fun TrophiesScreen(
                     }
                 }
             } else {
-                // Animated live previews of all 7 reworked bosses!
+                // Animated live previews of all 12 reworked bosses!
                 val animTransition = rememberInfiniteTransition(label = "bestiaryAnim")
                 val animTime by animTransition.animateFloat(
                     initialValue = 0f,

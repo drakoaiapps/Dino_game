@@ -28,13 +28,19 @@ object CharacterCatalog {
             DinoSkinId.THERI_CLAW -> intArrayOf(1100, 6, 26, 10, 32, 620)
             DinoSkinId.PACHY_RAM -> intArrayOf(1050, 5, 26, 9, 38, 600)
             DinoSkinId.ASTRO -> intArrayOf(1300, 7, 32, 12, 30, 750)
+            DinoSkinId.DILO -> intArrayOf(950, 4, 26, 7, 22, 520)
+            DinoSkinId.DIMETRO -> intArrayOf(1050, 5, 26, 8, 26, 580)
+            DinoSkinId.KENTO -> intArrayOf(1100, 6, 26, 11, 28, 620)
+            DinoSkinId.GIGA -> intArrayOf(1350, 8, 30, 12, 36, 780)
+            DinoSkinId.RENO_CERATOPS -> intArrayOf(1100, 5, 26, 8, 34, 650)
+            DinoSkinId.FROST_REX -> intArrayOf(1250, 6, 28, 10, 30, 700)
         }.let { MasteryTargets(it[0], it[1], it[2], it[3], it[4], it[5]) }
 
         return listOf(
             MasteryMissionDef(MasteryMetric.DISTANCE, "Corra ${dist}m no total com este dino", dist),
             MasteryMissionDef(MasteryMetric.BOSSES, "Derrote $bosses chefões com este dino", bosses),
             MasteryMissionDef(MasteryMetric.DUCKS, "Faça $ducks esquivas agachado", ducks),
-            MasteryMissionDef(MasteryMetric.PARRIES, "Rebata $parries orbes ciano (Parry)", parries),
+            MasteryMissionDef(MasteryMetric.PARRIES, "Rebata $parries orbes (Parry)", parries),
             MasteryMissionDef(MasteryMetric.SMASH, "Quebre $smash árvores ou pedras", smash),
             MasteryMissionDef(MasteryMetric.AMBER, "Colete $amber de Âmbar com este dino", amber),
         )
@@ -50,20 +56,20 @@ object CharacterCatalog {
             description = "+1 Vida • Dash +22% • +30% Dano • Coroa & Aura Dourada",
             extraHearts = 1, dashBonus = 0.22f, amberBonus = 0.25f, damageBonus = 0.30f,
         )
-        DinoSkinId.BRACHI, DinoSkinId.ANKYLO_IRON -> MasteredPerkDef(
+        DinoSkinId.BRACHI, DinoSkinId.ANKYLO_IRON, DinoSkinId.FROST_REX -> MasteredPerkDef(
             title = "Titã Ancestral Mestre",
             description = "+2 Vidas • Dash +12% • +25% Âmbar • Coroa & Aura Dourada",
             extraHearts = 2, dashBonus = 0.12f, amberBonus = 0.25f, damageBonus = 0.20f,
         )
-        DinoSkinId.PARA_ECHO, DinoSkinId.ASTRO -> MasteredPerkDef(
+        DinoSkinId.PARA_ECHO, DinoSkinId.ASTRO, DinoSkinId.RENO_CERATOPS -> MasteredPerkDef(
             title = "Lenda Cósmica Mestre",
             description = "+1 Vida • Dash +18% • +40% Âmbar • Coroa & Aura Dourada",
             extraHearts = 1, dashBonus = 0.18f, amberBonus = 0.40f, damageBonus = 0.25f,
         )
-        DinoSkinId.VELOCE, DinoSkinId.CARNO_BLAZE -> MasteredPerkDef(
-            title = "Relâmpago Mestre",
-            description = "+1 Vida • Dash +26% • +25% Âmbar • Coroa & Aura Dourada",
-            extraHearts = 1, dashBonus = 0.26f, amberBonus = 0.25f, damageBonus = 0.22f,
+        DinoSkinId.VELOCE, DinoSkinId.CARNO_BLAZE, DinoSkinId.GIGA -> MasteredPerkDef(
+            title = "Predador Supremo Mestre",
+            description = "+1 Vida • Dash +26% • +25% Âmbar • +28% Dano • Coroa",
+            extraHearts = 1, dashBonus = 0.26f, amberBonus = 0.25f, damageBonus = 0.28f,
         )
         else -> MasteredPerkDef(
             title = "Versão Mestre Evoluída",
@@ -240,15 +246,126 @@ object CharacterCatalog {
                     Color(0xFFFF882B), Color(0xFF9E2C1B), Color(0xFFFFF5CC), Color(0xFF45E6FF), Color(0xFF421008)),
                 skin(DinoSkinId.ASTRO, "astro_dig_future", "Futuro da Shelly", "ESCAVAÇÃO", "Exclusiva • Portal ano 3042", 0, true,
                     Color(0xFF6B2CFF), Color(0xFF240D5E), Color(0xFFFFD35C), Color(0xFF38F8FF), Color(0xFFFF9AF4)),
+                futureSkin(DinoSkinId.ASTRO, "astro_3042", "Crono-Alo 3042", "FUTURO 3042", "Armadura quântica de salto temporal", 550,
+                    Color(0xFF38F8FF), Color(0xFF15347A), Color(0xFFE0FCFF), Color(0xFFFF46D4)),
+            ),
+        )
+        put(
+            DinoSkinId.DILO,
+            listOf(
+                original(DinoSkinId.DILO, "Original", "Gola verde fluorescente", Color(0xFF4BE84D)),
+                chromeClassic(DinoSkinId.DILO, "Clássico P&B", "Gola monocromática"),
+                skin(DinoSkinId.DILO, "dilo_dandy_scraps", "Scraps Gatinha", "DANDY'S WORLD", "Creme pastel com orelhas de papel", 210, false,
+                    Color(0xFFFFE5B5), Color(0xFFD49E5A), Color(0xFFFFFFFF), Color(0xFFFF6E7A), Color(0xFF4A2E14)),
+                skin(DinoSkinId.DILO, "dilo_neon_toxic", "Ácido Arcade", "ARCADE", "Roxo e verde radioativo", 190, false,
+                    Color(0xFF8CFF38), Color(0xFF4A1985), Color(0xFFEFFFBA), Color(0xFFFF38D1), Color(0xFF1B0936)),
+                skin(DinoSkinId.DILO, "dilo_dig_amber", "Veneno Fóssil", "ESCAVAÇÃO", "Exclusiva • Resina ácida", 0, true,
+                    Color(0xFFFFAE2B), Color(0xFF6E3B08), Color(0xFFFFF5CC), Color(0xFF47FF66), Color(0xFF2B1702)),
+                christmasSkin(DinoSkinId.DILO, "dilo_xmas_mint", "Duende Hortelã", "NATAL", "Verde natalino e laço vermelho", 280, 14,
+                    Color(0xFF2CE58B), Color(0xFF156E42), Color(0xFFFFFFFF), Color(0xFFFF3855)),
+            ),
+        )
+        put(
+            DinoSkinId.DIMETRO,
+            listOf(
+                original(DinoSkinId.DIMETRO, "Original", "Vela flamejante do Permiano", Color(0xFFFF6D38)),
+                chromeClassic(DinoSkinId.DIMETRO, "Fóssil P&B", "Vela retrô sem internet"),
+                skin(DinoSkinId.DIMETRO, "dimetro_dandy_finn", "Finn Aquário", "DANDY'S WORLD", "Azul-marinho e vela de ondas!", 225, false,
+                    Color(0xFF3DA5FF), Color(0xFF1B4F9E), Color(0xFFE3F5FF), Color(0xFFFFD84D), Color(0xFF0A2247)),
+                skin(DinoSkinId.DIMETRO, "dimetro_solar", "Vela Solar", "ARCADE", "Ouro brilhante de meio-dia", 205, false,
+                    Color(0xFFFFC93C), Color(0xFFB35D12), Color(0xFFFFFAD1), Color(0xFFFF4663), Color(0xFF3D1D06)),
+                skin(DinoSkinId.DIMETRO, "dimetro_dig_crystal", "Vela Cristal", "ESCAVAÇÃO", "Exclusiva • Quartzo rosa", 0, true,
+                    Color(0xFFFF7EB6), Color(0xFF8C2960), Color(0xFFFFEBF5), Color(0xFF38F8FF), Color(0xFF330C23)),
+                futureSkin(DinoSkinId.DIMETRO, "dimetro_3042", "Reator Vela 3042", "FUTURO 3042", "Vela solar holográfica do futuro", 460,
+                    Color(0xFF538EFF), Color(0xFF18245E), Color(0xFFD6F5FF), Color(0xFF38F8FF)),
+            ),
+        )
+        put(
+            DinoSkinId.KENTO,
+            listOf(
+                original(DinoSkinId.KENTO, "Original", "Espinhos turquesa e laranja", Color(0xFF39D99B)),
+                chromeClassic(DinoSkinId.KENTO, "Cinzel P&B", "Espinhos monocromáticos"),
+                skin(DinoSkinId.KENTO, "kento_dandy_toodles", "Toodles Bola 8", "DANDY'S WORLD", "Escuro estiloso com número branco!", 240, false,
+                    Color(0xFF2B2D38), Color(0xFF14151C), Color(0xFFFFFFFF), Color(0xFF2CE6FF), Color(0xFF08090D)),
+                skin(DinoSkinId.KENTO, "kento_crimson", "Cavaleiro Rubi", "ARCADE", "Espinhos dourados em armadura rubi", 230, false,
+                    Color(0xFFD93848), Color(0xFF701420), Color(0xFFFFE6E9), Color(0xFFFFD84D), Color(0xFF2E070D)),
+                skin(DinoSkinId.KENTO, "kento_dig_gold", "Espinho 24k", "ESCAVAÇÃO", "Exclusiva • Ouro pré-histórico", 0, true,
+                    Color(0xFFFFC93C), Color(0xFF9C5E0E), Color(0xFFFFF8DB), Color(0xFF2CE6FF), Color(0xFF3D2303)),
+                christmasSkin(DinoSkinId.KENTO, "kento_xmas_holly", "Azevinho Real", "NATAL", "Espinhos nevados e guirlanda!", 320, 18,
+                    Color(0xFF208A45), Color(0xFF0E4722), Color(0xFFFFFFFF), Color(0xFFFF3855)),
+            ),
+        )
+        put(
+            DinoSkinId.GIGA,
+            listOf(
+                original(DinoSkinId.GIGA, "Original", "Rei rubi da Patagônia", Color(0xFFD93848)),
+                chromeClassic(DinoSkinId.GIGA, "Titã P&B", "Monólito preto e branco"),
+                skin(DinoSkinId.GIGA, "giga_dandy_rodger", "Rodger Lupa", "DANDY'S WORLD", "Terno elegante azul e lupa dourada", 290, false,
+                    Color(0xFF334982), Color(0xFF192447), Color(0xFFE6EEFF), Color(0xFFFFD84D), Color(0xFF0A1024)),
+                skin(DinoSkinId.GIGA, "giga_obsidian", "Rei Obsidiana", "ARCADE", "Fogo roxo e garras vulcânicas", 280, false,
+                    Color(0xFF42215E), Color(0xFF1D0D2E), Color(0xFFFFA84D), Color(0xFFFF3863), Color(0xFF0D0417)),
+                skin(DinoSkinId.GIGA, "giga_dig_comet", "Alfa Estelar", "ESCAVAÇÃO", "Exclusiva • Fera de meteoro", 0, true,
+                    Color(0xFF2CE6FF), Color(0xFF144B82), Color(0xFFFFFFFF), Color(0xFFFFC93C), Color(0xFF0A1E3B)),
+                futureSkin(DinoSkinId.GIGA, "giga_3042", "Mecha-Giga 3042", "FUTURO 3042", "Predador cibernético do ano 3042", 620,
+                    Color(0xFFFF3EC9), Color(0xFF3D0E42), Color(0xFFDCF8FF), Color(0xFF38F8FF)),
+            ),
+        )
+        put(
+            DinoSkinId.RENO_CERATOPS,
+            listOf(
+                original(DinoSkinId.RENO_CERATOPS, "Reno Clássico", "Chifres luminosos de natal", Color(0xFFBA7543)),
+                christmasSkin(DinoSkinId.RENO_CERATOPS, "reno_golden_bell", "Sino Dourado", "NATAL", "Chifres banhados a ouro festivo", 340, 20,
+                    Color(0xFFFFC93C), Color(0xFFA86414), Color(0xFFFFF8E0), Color(0xFFFF3855)),
+                christmasSkin(DinoSkinId.RENO_CERATOPS, "reno_candy_cane", "Bengala Doce", "NATAL", "Branco neve com faixas vermelhas!", 360, 22,
+                    Color(0xFFFFFFFF), Color(0xFFFF3855), Color(0xFFFFEBEB), Color(0xFF2CE58B)),
+            ),
+        )
+        put(
+            DinoSkinId.FROST_REX,
+            listOf(
+                original(DinoSkinId.FROST_REX, "Rex Glacial", "Gelo e gorro natalino", Color(0xFF5CE1FF)),
+                christmasSkin(DinoSkinId.FROST_REX, "frost_santa_rex", "Papai Rex", "NATAL", "Traje clássico vermelho e barba de neve!", 420, 26,
+                    Color(0xFFD92B3E), Color(0xFF7D111E), Color(0xFFFFFFFF), Color(0xFFFFD84D)),
+                christmasSkin(DinoSkinId.FROST_REX, "frost_aurora_king", "Aurora Polar", "NATAL", "Brilho esmeralda das noites de dezembro", 440, 28,
+                    Color(0xFF2CE58B), Color(0xFF14596B), Color(0xFFE0FFFF), Color(0xFFFFD84D)),
             ),
         )
     }
 
-    val allSkins: List<CharacterSkinDef> = skinsByDino.values.flatten()
+    // Add bonus Christmas & Future 3042 skins to original fan-favorite dinos!
+    private val extraSeasonalAndSecret: Map<DinoSkinId, List<CharacterSkinDef>> = mapOf(
+        DinoSkinId.REXI to listOf(
+            christmasSkin(DinoSkinId.REXI, "rexi_xmas_gift", "Rexi Natalino", "NATAL", "Pulôver vermelho e cachecol verde!", 260, 12,
+                Color(0xFFD93848), Color(0xFF821824), Color(0xFFFFF2E6), Color(0xFF2CE58B)),
+            futureSkin(DinoSkinId.REXI, "rexi_3042", "Rexi 3042", "FUTURO 3042", "Visor holográfico do futuro da Shelly", 420,
+                Color(0xFF2CE6FF), Color(0xFF103966), Color(0xFFE6FCFF), Color(0xFFFF46D4)),
+        ),
+        DinoSkinId.DRAKOBLOXXER to listOf(
+            christmasSkin(DinoSkinId.DRAKOBLOXXER, "drako_xmas_krampus", "Bloco Festivo", "NATAL", "Blocos de presente de Dezembro!", 320, 16,
+                Color(0xFF2CE58B), Color(0xFF146E3F), Color(0xFFFFD84D), Color(0xFFFF3855)),
+            futureSkin(DinoSkinId.DRAKOBLOXXER, "drako_3042", "Voxel 3042", "FUTURO 3042", "Blocos digitais quânticos!", 520,
+                Color(0xFF7C3BFF), Color(0xFF2A0E5C), Color(0xFF38F8FF), Color(0xFFFFC93C)),
+        ),
+    )
+
+    val allSkins: List<CharacterSkinDef> =
+        (skinsByDino.keys + extraSeasonalAndSecret.keys).distinct().flatMap { dinoId ->
+            skinsByDino[dinoId].orEmpty() + extraSeasonalAndSecret[dinoId].orEmpty()
+        }
     val skinMap: Map<String, CharacterSkinDef> = allSkins.associateBy { it.id }
     val digOnlySkins: List<CharacterSkinDef> = allSkins.filter { it.digOnly }
 
-    fun skinsFor(dinoId: DinoSkinId): List<CharacterSkinDef> = skinsByDino[dinoId].orEmpty()
+    fun skinsFor(dinoId: DinoSkinId): List<CharacterSkinDef> =
+        skinsByDino[dinoId].orEmpty() + extraSeasonalAndSecret[dinoId].orEmpty()
+
+    fun visibleSkinsFor(dinoId: DinoSkinId, save: PlayerSaveData): List<CharacterSkinDef> {
+        val decActive = ChristmasEvent.isActive()
+        return skinsFor(dinoId).filter { s ->
+            val okFuture = !s.secretFutureOnly || save.secretMillionMetersReached
+            val okXmas = !s.christmasOnly || decActive || save.isCharacterSkinUnlocked(dinoId, s.id)
+            okFuture && okXmas
+        }
+    }
 
     fun resolveSkin(save: PlayerSaveData, dinoId: DinoSkinId): CharacterSkinDef? {
         val id = save.activeCharacterSkinId(dinoId)
@@ -316,6 +433,63 @@ object CharacterCatalog {
         bellyOverride = belly,
         accentOverride = accent,
         outlineOverride = outline,
+        previewColor = primary,
+    )
+
+    private fun christmasSkin(
+        dinoId: DinoSkinId,
+        id: String,
+        name: String,
+        tag: String,
+        subtitle: String,
+        amberCost: Int,
+        starCost: Int,
+        primary: Color,
+        secondary: Color,
+        belly: Color,
+        accent: Color,
+    ) = CharacterSkinDef(
+        id = id,
+        dinoId = dinoId,
+        name = name,
+        themeTag = tag,
+        subtitle = subtitle,
+        cost = amberCost,
+        christmasCost = starCost,
+        digOnly = false,
+        christmasOnly = true,
+        primaryOverride = primary,
+        secondaryOverride = secondary,
+        bellyOverride = belly,
+        accentOverride = accent,
+        outlineOverride = Color(0xFF1A0D12),
+        previewColor = primary,
+    )
+
+    private fun futureSkin(
+        dinoId: DinoSkinId,
+        id: String,
+        name: String,
+        tag: String,
+        subtitle: String,
+        amberCost: Int,
+        primary: Color,
+        secondary: Color,
+        belly: Color,
+        accent: Color,
+    ) = CharacterSkinDef(
+        id = id,
+        dinoId = dinoId,
+        name = name,
+        themeTag = tag,
+        subtitle = subtitle,
+        cost = amberCost,
+        secretFutureOnly = true,
+        primaryOverride = primary,
+        secondaryOverride = secondary,
+        bellyOverride = belly,
+        accentOverride = accent,
+        outlineOverride = Color(0xFF0A1436),
         previewColor = primary,
     )
 }

@@ -38,6 +38,7 @@ import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.rounded.Diamond
 import androidx.compose.material.icons.rounded.Warning
 import androidx.compose.material3.Button
@@ -254,6 +255,24 @@ fun GameScreen(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = AmberGold,
                                 )
+                            }
+                            if (hud.christmasStarsEarned > 0) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(2.dp),
+                                ) {
+                                    Icon(
+                                        Icons.Filled.Star,
+                                        contentDescription = "Estrelas de Natal",
+                                        tint = LavaCrimson,
+                                        modifier = Modifier.size(14.dp),
+                                    )
+                                    Text(
+                                        text = "${hud.christmasStarsEarned}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = CreamText,
+                                    )
+                                }
                             }
                         }
                     }
@@ -541,6 +560,26 @@ fun GameScreen(
                     )
                 }
             }
+            // Active 100% Fury Skill Pill
+            AnimatedVisibility(
+                visible = !isClassic && hud.isOverdrive && hud.activeFuryTitle.isNotEmpty(),
+                enter = scaleIn() + fadeIn(),
+                exit = fadeOut(),
+                modifier = Modifier.align(Alignment.CenterHorizontally),
+            ) {
+                Surface(
+                    color = AmberGold,
+                    shape = RoundedCornerShape(999.dp),
+                    modifier = Modifier.padding(top = 4.dp),
+                ) {
+                    Text(
+                        text = "FÚRIA 100% • ${hud.activeFuryTitle.uppercase()}!",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp, fontWeight = FontWeight.Bold),
+                        color = ObsidianNight,
+                        modifier = Modifier.padding(horizontal = 12.dp, vertical = 3.dp),
+                    )
+                }
+            }
         }
 
         // Boss Warning Banner
@@ -564,7 +603,7 @@ fun GameScreen(
                     Column {
                         Text(stringResource(R.string.boss_incoming), style = MaterialTheme.typography.titleLarge, color = AmberGold)
                         Text(
-                            "2x Toque / → Dash rebate orbes ciano!",
+                            "2x Toque / → Dash rebate orbes (Ciano • Ouro • Violeta)!",
                             style = MaterialTheme.typography.labelSmall,
                             color = CreamText,
                         )
@@ -603,7 +642,7 @@ fun GameScreen(
             }
         }
 
-        // Active World Event Banner (Terremoto / Tempestade de Pedras / Estouro da Manada / Ventania / Eclipse)
+        // Active World Event / Shelter Waiting Banner
         AnimatedVisibility(
             visible = hud.activeEvent != WorldEventType.NONE && hud.phase == GamePhase.PLAYING,
             enter = fadeIn() + scaleIn(),
@@ -613,6 +652,12 @@ fun GameScreen(
                 .windowInsetsPadding(WindowInsets.safeDrawing)
                 .padding(top = 66.dp),
         ) {
+            val waitingShelter = hud.isSheltered && hud.shelterWaitRemaining > 0f
+            val shelterProgress = if (waitingShelter) {
+                1f - (hud.shelterWaitRemaining / hud.shelterWaitDuration.coerceAtLeast(0.1f)).coerceIn(0f, 1f)
+            } else {
+                (hud.eventTimeRemaining / hud.eventDuration.coerceAtLeast(0.1f)).coerceIn(0f, 1f)
+            }
             Surface(
                 color = if (hud.isSheltered) DinoEmerald else ObsidianNight.copy(alpha = 0.90f),
                 border = BorderStroke(2.dp, if (hud.isSheltered) ObsidianNight else AmberGold),
@@ -624,19 +669,23 @@ fun GameScreen(
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     Text(
-                        text = if (hud.isSheltered) "PROTEGIDO NO ABRIGO!" else hud.activeEvent.title,
+                        text = when {
+                            waitingShelter -> "AGUARDE NO ABRIGO! (${String.format(Locale.US, "%.1fs", hud.shelterWaitRemaining)})"
+                            hud.isSheltered -> "PROTEGIDO NO ABRIGO!"
+                            else -> hud.activeEvent.title
+                        },
                         style = MaterialTheme.typography.labelLarge,
                         color = if (hud.isSheltered) ObsidianNight else AmberGold,
                     )
                     Text(
-                        text = if (hud.isSheltered) "Continue segurando ↓ contra as pedras!" else hud.activeEvent.instruction,
+                        text = if (waitingShelter) "O evento termina ao concluir a espera!" else if (hud.isSheltered) "Fique no abrigo para encerrar o perigo!" else hud.activeEvent.instruction,
                         style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
                         color = if (hud.isSheltered) ObsidianNight.copy(alpha = 0.85f) else CreamText,
                         textAlign = TextAlign.Center,
                     )
                     Spacer(Modifier.height(4.dp))
                     LinearProgressIndicator(
-                        progress = { (hud.eventTimeRemaining / hud.eventDuration).coerceIn(0f, 1f) },
+                        progress = { shelterProgress },
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(4.dp)
@@ -966,7 +1015,11 @@ fun GameScreen(
                                 ) {
                                     SummaryStat("ÂMBAR", "+${hud.amberEarned}", Modifier.weight(1f))
                                     SummaryStat("DIST.", "${hud.distanceMeters}m", Modifier.weight(1f))
-                                    SummaryStat("CHEFES", "${hud.bossesDefeated}", Modifier.weight(1f))
+                                    if (hud.christmasStarsEarned > 0) {
+                                        SummaryStat("ESTRELAS ★", "+${hud.christmasStarsEarned}", Modifier.weight(1f))
+                                    } else {
+                                        SummaryStat("CHEFES", "${hud.bossesDefeated}", Modifier.weight(1f))
+                                    }
                                 }
                                 Spacer(Modifier.height(6.dp))
                                 Row(
@@ -974,7 +1027,11 @@ fun GameScreen(
                                     horizontalArrangement = Arrangement.spacedBy(6.dp),
                                 ) {
                                     SummaryStat("COMBO", "x${hud.maxCombo}", Modifier.weight(1f))
-                                    SummaryStat("ESQUIVAS", "${hud.runDucks}", Modifier.weight(1f))
+                                    if (hud.mode == GameMode.STORM_SURVIVAL) {
+                                        SummaryStat("EVENTOS", "${hud.eventsSurvived}", Modifier.weight(1f))
+                                    } else {
+                                        SummaryStat("ESQUIVAS", "${hud.runDucks}", Modifier.weight(1f))
+                                    }
                                     SummaryStat("PARRIES", "${hud.runParries}", Modifier.weight(1f))
                                 }
                             }

@@ -145,5 +145,59 @@ internal fun DrawScope.drawBiomeAtmosphere(
                 drawCircle(Color(0xFF2CE6FF).copy(alpha = 0.26f), 2.5f * scale, Offset(cx, cy))
             }
         }
+        Biome.CHRISTMAS_SNOW -> {
+            // Distant snow-covered festive pine trees with colorful holiday ornaments!
+            val step = 126f * scale
+            val count = (w / step).toInt() + 3
+            val shift = (scroll * 0.26f) % step
+            for (i in 0..count) {
+                val px = i * step - shift
+                val treeH = (62f + ((i * 23) % 30)) * scale
+                path.reset()
+                path.moveTo(px - 24f * scale, groundY)
+                path.lineTo(px, groundY - treeH)
+                path.lineTo(px + 24f * scale, groundY)
+                path.close()
+                drawPath(path, Color(0xFF154E3E))
+                // Snow cap + star
+                path.reset()
+                path.moveTo(px - 10f * scale, groundY - treeH * 0.58f)
+                path.lineTo(px, groundY - treeH)
+                path.lineTo(px + 10f * scale, groundY - treeH * 0.58f)
+                path.close()
+                drawPath(path, Color.White.copy(alpha = 0.85f))
+                drawCircle(if (i % 2 == 0) Color(0xFFFF3855) else Color(0xFFFFD84D), 3.6f * scale, Offset(px, groundY - treeH - 3f * scale))
+            }
+            // Falling magical winter snowflakes
+            for (i in 0 until 24) {
+                val fx = ((i * 89f - scroll * 0.30f - time * (22f + (i % 3) * 12f)) % w + w) % w
+                val fy = ((i * 59f + time * (48f + (i % 4) * 14f)) % groundY)
+                drawCircle(Color.White.copy(alpha = 0.72f), (2.2f + (i % 3) * 1.1f) * scale, Offset(fx, fy))
+            }
+        }
+        Biome.FUTURE_NEON -> {
+            // Holographic futuristic 3042 skyline towers + cyber grid!
+            val step = 140f * scale
+            val count = (w / step).toInt() + 3
+            val shift = (scroll * 0.18f) % step
+            for (i in 0..count) {
+                val tx = i * step - shift
+                val th = (84f + ((i * 37) % 72)) * scale
+                val tw = (36f + (i % 2) * 14f) * scale
+                drawRect(Color(0xFF0E1D47).copy(alpha = 0.82f), Offset(tx, groundY - th), Size(tw, th))
+                drawRect(Color(0xFF38F8FF).copy(alpha = 0.35f), Offset(tx, groundY - th), Size(tw, th), style = Stroke(1.8f * scale))
+                drawLine(
+                    if (i % 2 == 0) Color(0xFF38F8FF).copy(alpha = 0.55f) else Color(0xFFFF46D4).copy(alpha = 0.55f),
+                    Offset(tx + tw * 0.5f, groundY - th),
+                    Offset(tx + tw * 0.5f, groundY - th - 16f * scale),
+                    2.5f * scale,
+                )
+            }
+            for (i in 0 until 12) {
+                val px = ((i * 140f - scroll * 0.45f) % w + w) % w
+                val py = groundY * (0.22f + (i % 5) * 0.15f)
+                drawCircle(Color(0xFF38F8FF).copy(alpha = 0.45f), 2.8f * scale, Offset(px, py))
+            }
+        }
     }
 }

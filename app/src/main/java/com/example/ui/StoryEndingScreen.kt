@@ -59,6 +59,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.game.GameCatalog
+import com.example.game.StorySlide
 import com.example.ui.theme.AmberGold
 import com.example.ui.theme.CreamText
 import com.example.ui.theme.CyanDash
@@ -71,15 +72,63 @@ import kotlin.math.cos
 import kotlin.math.sin
 
 @Composable
+fun IntroStoryScreen(
+    onFinish: () -> Unit,
+    onBack: () -> Unit,
+) {
+    StoryCutsceneScreen(
+        slides = GameCatalog.introStorySlides,
+        finishLabel = "COMEÇAR!",
+        rewardBannerText = "Caderno da Shelly disponível no Lobby!",
+        showRewardBanner = true,
+        onFinish = onFinish,
+        onBack = onBack,
+    )
+}
+
+@Composable
 fun StoryEndingScreen(
     alreadySeen: Boolean,
     onFinish: () -> Unit,
     onBack: () -> Unit,
 ) {
+    StoryCutsceneScreen(
+        slides = GameCatalog.shellyEndingSlides,
+        finishLabel = "IR PARA ESCAVAÇÃO!",
+        rewardBannerText = "+1 Moeda de Fóssil • Escavação, Fósseis & Maestrias liberados!",
+        showRewardBanner = !alreadySeen,
+        onFinish = onFinish,
+        onBack = onBack,
+    )
+}
+
+@Composable
+fun FutureSecretEndingScreen(
+    onFinish: () -> Unit,
+    onBack: () -> Unit,
+) {
+    StoryCutsceneScreen(
+        slides = GameCatalog.futureSecretEndingSlides,
+        finishLabel = "EXPLORAR FUTURO 3042!",
+        rewardBannerText = "Modo FUTURO 3042 & Skins Cibernéticas 3042 desbloqueados!",
+        showRewardBanner = true,
+        onFinish = onFinish,
+        onBack = onBack,
+    )
+}
+
+@Composable
+fun StoryCutsceneScreen(
+    slides: List<StorySlide>,
+    finishLabel: String,
+    rewardBannerText: String,
+    showRewardBanner: Boolean,
+    onFinish: () -> Unit,
+    onBack: () -> Unit,
+) {
     BackHandler { onBack() }
 
-    val slides = GameCatalog.shellyEndingSlides
-    var index by remember { mutableIntStateOf(0) }
+    var index by remember(slides) { mutableIntStateOf(0) }
     val slide = slides[index]
     val isLast = index == slides.lastIndex
 
@@ -100,7 +149,7 @@ fun StoryEndingScreen(
     val bgColors = if (slide.isFutureScene) {
         listOf(Color(0xFF0E1B42), Color(0xFF281259), ObsidianNight)
     } else {
-        listOf(Color(0xFF47254E), Color(0xFF29183B), ObsidianNight)
+        listOf(Color(0xFF1B3A32), Color(0xFF2E1E40), ObsidianNight)
     }
 
     Box(
@@ -184,8 +233,7 @@ fun StoryEndingScreen(
         ) {
             // Left: Shelly inside time portal
             Box(
-                modifier = Modifier
-                    .weight(0.85f),
+                modifier = Modifier.weight(0.85f),
                 contentAlignment = Alignment.Center,
             ) {
                 ShellyShopkeeperCanvas(
@@ -252,7 +300,7 @@ fun StoryEndingScreen(
                         }
                     }
 
-                    if (isLast && !alreadySeen) {
+                    if (isLast && showRewardBanner) {
                         Surface(
                             color = AmberGold.copy(alpha = 0.16f),
                             border = BorderStroke(1.5.dp, AmberGold),
@@ -266,7 +314,7 @@ fun StoryEndingScreen(
                             ) {
                                 Icon(Icons.Filled.AutoAwesome, contentDescription = null, tint = AmberGold, modifier = Modifier.size(20.dp))
                                 Text(
-                                    text = "+1 Moeda de Fóssil • Minigame de Escavação liberado!",
+                                    text = rewardBannerText,
                                     style = MaterialTheme.typography.labelLarge.copy(fontSize = 12.sp),
                                     color = AmberGold,
                                 )
@@ -291,7 +339,7 @@ fun StoryEndingScreen(
                             .testTag("story_next_button"),
                     ) {
                         Text(
-                            text = if (isLast) "IR PARA ESCAVAÇÃO!" else "PRÓXIMO",
+                            text = if (isLast) finishLabel else "PRÓXIMO",
                             style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
                         )
                         Spacer(Modifier.width(8.dp))

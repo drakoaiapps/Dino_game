@@ -75,11 +75,25 @@ fun DrawScope.drawReworkedBoss(
         when (boss.type) {
             BossType.REXO -> drawRexoBoss(bx, byBottom + bob, scale, drawBodyCol, drawAccentCol, boss.animTime, boss.phaseTwo, path)
             BossType.VELOCI_NINJA -> drawVelociNinjaBoss(bx, byBottom + bob, scale, drawBodyCol, drawAccentCol, boss.animTime, boss.phaseTwo, path)
+            BossType.DILO_TOXIC -> drawDiloToxicBoss(bx, byBottom + bob, scale, drawBodyCol, drawAccentCol, boss.animTime, boss.phaseTwo, path)
             BossType.TRICERA_BLITZ -> drawTriceraBlitzBoss(bx, byBottom + bob, scale, drawBodyCol, drawAccentCol, boss.animTime, boss.phaseTwo, path)
             BossType.PTERO_STORM -> drawPteroStormBoss(bx, byBottom + bob, scale, drawBodyCol, drawAccentCol, boss.animTime, boss.phaseTwo, path)
+            BossType.STEGO_PRISM -> drawStegoPrismBoss(bx, byBottom + bob, scale, drawBodyCol, drawAccentCol, boss.animTime, boss.phaseTwo, path)
             BossType.DRAKOBLOXXER -> drawDrakobloxxerBoss(bx, byBottom + bob, scale, drawBodyCol, drawAccentCol, boss.animTime, boss.phaseTwo, path)
             BossType.MAMMOTH_COLOSSUS -> drawMammothColossusBoss(bx, byBottom + bob, scale, drawBodyCol, drawAccentCol, boss.animTime, boss.phaseTwo, path)
+            BossType.SPINO_LEVIATHAN -> drawSpinoLeviathanBoss(bx, byBottom + bob, scale, drawBodyCol, drawAccentCol, boss.animTime, boss.phaseTwo, path)
+            BossType.CARNO_INFERNO -> drawCarnoInfernoBoss(bx, byBottom + bob, scale, drawBodyCol, drawAccentCol, boss.animTime, boss.phaseTwo, path)
+            BossType.ANKYLO_FORTRESS -> drawAnkyloFortressBoss(bx, byBottom + bob, scale, drawBodyCol, drawAccentCol, boss.animTime, boss.phaseTwo, path)
             BossType.MECHA_ASTEROID -> drawMechaAsteroidBoss(bx, byBottom + bob, scale, drawBodyCol, drawAccentCol, boss.animTime, boss.phaseTwo, path)
+        }
+        if (ChristmasEvent.isActive() && !boss.isDying) {
+            val hx = bx - 44f * scale
+            val hy = byBottom + bob - 156f * scale
+            path.reset()
+            path.moveTo(hx, hy); path.lineTo(hx + 22f * scale, hy - 34f * scale); path.lineTo(hx + 44f * scale, hy); path.close()
+            drawPath(path, BossRed)
+            drawRoundRect(Color.White, Offset(hx - 4f * scale, hy - 6f * scale), Size(52f * scale, 10f * scale), CornerRadius(5f * scale))
+            drawCircle(Color.White, 7f * scale, Offset(hx + 22f * scale, hy - 36f * scale))
         }
     }
 
@@ -116,52 +130,65 @@ private fun DrawScope.drawBossTelegraph(
     groundY: Float,
     scale: Float,
 ) {
-    val alpha = 0.42f + 0.55f * abs(sin(boss.animTime * 28f))
+    val alpha = 0.45f + 0.52f * abs(sin(boss.animTime * 28f))
+    val dash = PathEffect.dashPathEffect(floatArrayOf(16f * scale, 10f * scale), boss.animTime * 95f)
     when (boss.pendingAttack) {
-        BossAttack.BEAM_HIGH -> {
+        BossAttack.REXO_OPTIC_BEAM, BossAttack.DILO_SPIT_STREAM, BossAttack.PTERO_SONIC_SCREECH,
+        BossAttack.STEGO_SOLAR_ARCH, BossAttack.MAMMOTH_BLIZZARD_GUST, BossAttack.SPINO_HYDRO_BEAM,
+        BossAttack.ANKYLO_SHELL_LASER, BossAttack.MECHA_OMEGA_LASER -> {
             val y = groundY - 68f * scale
-            drawLine(BossRed.copy(alpha = alpha), Offset(0f, y), Offset(bx - 42f * scale, y), 4.5f * scale, pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f * scale, 12f * scale), boss.animTime * 80f))
+            drawLine(BossRed.copy(alpha = alpha), Offset(0f, y), Offset(bx - 42f * scale, y), 5f * scale, pathEffect = dash)
         }
-        BossAttack.PARRY_ORB -> {
+        BossAttack.REXO_CYAN_ORB, BossAttack.NINJA_CYAN_KUNAI, BossAttack.PTERO_STORM_PARRY_ORB, BossAttack.SPINO_ABYSS_ORB -> {
             val y = groundY - 48f * scale
-            drawLine(BossCyan.copy(alpha = alpha), Offset(0f, y), Offset(bx - 42f * scale, y), 6f * scale)
+            drawLine(ParryType.CYAN_COUNTER.color.copy(alpha = alpha), Offset(0f, y), Offset(bx - 42f * scale, y), 6f * scale)
         }
-        BossAttack.SHURIKEN_FAN -> {
+        BossAttack.DILO_GOLD_BILE_ORB, BossAttack.STEGO_GOLD_ORB, BossAttack.DRAKO_GOLD_CORE_ORB, BossAttack.CARNO_GOLD_ORB -> {
+            val y = groundY - 52f * scale
+            drawLine(ParryType.GOLD_BURST.color.copy(alpha = alpha), Offset(0f, y), Offset(bx - 42f * scale, y), 6.5f * scale)
+        }
+        BossAttack.TRICERA_VIOLET_ORB, BossAttack.MAMMOTH_VIOLET_ORB, BossAttack.ANKYLO_VIOLET_ORB -> {
+            val y = groundY - 54f * scale
+            drawLine(ParryType.VIOLET_SHARD.color.copy(alpha = alpha), Offset(0f, y), Offset(bx - 42f * scale, y), 6.5f * scale)
+        }
+        BossAttack.NINJA_SHURIKEN_FAN, BossAttack.SPINO_SAIL_BOLTS, BossAttack.STEGO_PLATE_VOLLEY -> {
             for (angle in listOf(-14f, 0f, 14f)) {
                 val endY = groundY - 62f * scale + angle * 4.5f * scale
-                drawLine(BossGreen.copy(alpha = alpha), Offset(bx - 45f * scale, groundY - 62f * scale), Offset(bx - 320f * scale, endY), 3.5f * scale, pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f * scale, 10f * scale), boss.animTime * 110f))
+                drawLine(BossGreen.copy(alpha = alpha), Offset(bx - 45f * scale, groundY - 62f * scale), Offset(bx - 320f * scale, endY), 3.5f * scale, pathEffect = dash)
             }
         }
-        BossAttack.LIGHTNING_RAIN, BossAttack.METEOR_BARRAGE -> {
+        BossAttack.PTERO_LIGHTNING_STRIKE, BossAttack.DRAKO_STUD_RAIN, BossAttack.CARNO_CINDER_RAIN,
+        BossAttack.MECHA_METEOR_SHOWER, BossAttack.NINJA_SMOKE_LEAP, BossAttack.DILO_VENOM_LOB -> {
+            // Diagonal rays sweeping squarely toward player's lane!
+            val targetBaseX = GameEngine.DINO_BASE_X * scale
+            val col = when (boss.pendingAttack) {
+                BossAttack.PTERO_LIGHTNING_STRIKE -> BossCyan
+                BossAttack.DILO_VENOM_LOB -> BossGreen
+                else -> BossOrange
+            }
             for (i in 0 until 3) {
-                val tx = bx - (180f + i * 180f) * scale
-                drawLine(
-                    (if (boss.pendingAttack == BossAttack.LIGHTNING_RAIN) BossCyan else BossOrange).copy(alpha = alpha),
-                    Offset(tx + 90f * scale, 0f),
-                    Offset(tx - 40f * scale, groundY),
-                    4.5f * scale,
-                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(16f * scale, 12f * scale), boss.animTime * 120f),
-                )
+                val landX = targetBaseX + (i * 120f) * scale
+                drawLine(col.copy(alpha = alpha), Offset(landX + 220f * scale, 0f), Offset(landX, groundY - 12f * scale), 4.5f * scale, pathEffect = dash)
             }
         }
-        BossAttack.BARREL_TOSS -> {
+        BossAttack.TRICERA_BARREL_CATAPULT, BossAttack.MAMMOTH_ICE_PILLAR, BossAttack.ANKYLO_ARMOR_BOULDER -> {
             val arcY = groundY - 115f * scale
-            drawLine(BossAmber.copy(alpha = alpha), Offset(bx - 45f * scale, arcY), Offset(bx - 260f * scale, groundY - 25f * scale), 4f * scale, pathEffect = PathEffect.dashPathEffect(floatArrayOf(14f * scale, 10f * scale), boss.animTime * 90f))
+            drawLine(BossAmber.copy(alpha = alpha), Offset(bx - 45f * scale, arcY), Offset(bx - 260f * scale, groundY - 25f * scale), 4.5f * scale, pathEffect = dash)
         }
-        BossAttack.FIRE_VOLLEY -> {
+        BossAttack.DRAKO_BLOCK_BREATH, BossAttack.CARNO_EMBER_VOLLEY -> {
             drawLine(BossOrange.copy(alpha = alpha), Offset(0f, groundY - 26f * scale), Offset(bx - 40f * scale, groundY - 26f * scale), 5.5f * scale)
-            drawLine(BossGold.copy(alpha = alpha * 0.7f), Offset(0f, groundY - 82f * scale), Offset(bx - 40f * scale, groundY - 82f * scale), 3.5f * scale)
+            drawLine(BossGold.copy(alpha = alpha * 0.75f), Offset(0f, groundY - 82f * scale), Offset(bx - 40f * scale, groundY - 82f * scale), 3.8f * scale)
         }
-        BossAttack.ORBIT_BARRAGE -> {
-            drawCircle(BossGold.copy(alpha = alpha * 0.55f), 115f * scale, Offset(bx, byBottom - 85f * scale), style = Stroke(5f * scale))
+        BossAttack.MECHA_ORBIT_BARRAGE -> {
+            drawCircle(BossGold.copy(alpha = alpha * 0.6f), 115f * scale, Offset(bx, byBottom - 85f * scale), style = Stroke(5f * scale))
         }
-        BossAttack.DASH_SLASH -> {
+        BossAttack.NINJA_SHADOW_SLASH, BossAttack.TRICERA_HORN_CHARGE, BossAttack.CARNO_BULL_RUSH -> {
             val y = groundY - 46f * scale
             drawLine(BossGreen.copy(alpha = alpha), Offset(0f, y), Offset(bx - 30f * scale, y), 7f * scale)
         }
         else -> {
             val y = groundY - 26f * scale
-            drawLine(BossRed.copy(alpha = alpha), Offset(0f, y), Offset(bx - 40f * scale, y), 4f * scale, pathEffect = PathEffect.dashPathEffect(floatArrayOf(18f * scale, 12f * scale), boss.animTime * 80f))
+            drawLine(BossRed.copy(alpha = alpha), Offset(0f, y), Offset(bx - 40f * scale, y), 4.5f * scale, pathEffect = dash)
         }
     }
 }
@@ -494,4 +521,99 @@ private fun DrawScope.drawMechaAsteroidBoss(bx: Float, by: Float, s: Float, body
     drawCircle(if (p2) BossRed else BossOrange, 26f * s, Offset(bx - 12f * s, cy))
     drawCircle(BossGold, 16f * s, Offset(bx - 14f * s, cy))
     drawCircle(Color.White, 7f * s, Offset(bx - 16f * s, cy))
+}
+
+/** 8. DILO-ÁCIDO — Venom-frilled agile dilophosaurus with glowing acid sacs */
+private fun DrawScope.drawDiloToxicBoss(bx: Float, by: Float, s: Float, body: Color, accent: Color, t: Float, p2: Boolean, path: Path) {
+    val sway = sin(t * 9f).toFloat() * 10f * s
+    // Whip-like tail
+    path.reset()
+    path.moveTo(bx + 24f * s, by - 58f * s); path.lineTo(bx + 106f * s, by - 76f * s + sway); path.lineTo(bx + 24f * s, by - 36f * s); path.close()
+    drawPath(path, body); drawPath(path, BossInk, style = Stroke(2.4f * s))
+    drawRoundRect(Color(0xFF143520), Offset(bx - 20f * s, by - 46f * s), Size(20f * s, 46f * s), CornerRadius(6f * s))
+    drawRoundRect(body, Offset(bx + 10f * s, by - 46f * s), Size(20f * s, 46f * s), CornerRadius(6f * s))
+    drawRoundRect(body, Offset(bx - 36f * s, by - 102f * s), Size(74f * s, 60f * s), CornerRadius(18f * s))
+    // Massive glowing flared toxic frill!
+    val frillPulse = 1f + abs(sin(t * 10f).toFloat()) * (if (p2) 0.28f else 0.16f)
+    drawOval(accent, Offset(bx - 58f * s, by - 164f * s), Size(56f * s * frillPulse, 74f * s * frillPulse))
+    drawOval(BossInk, Offset(bx - 58f * s, by - 164f * s), Size(56f * s * frillPulse, 74f * s * frillPulse), style = Stroke(3f * s))
+    drawRoundRect(body, Offset(bx - 88f * s, by - 150f * s), Size(56f * s, 34f * s), CornerRadius(12f * s))
+    drawOval(accent, Offset(bx - 76f * s, by - 166f * s), Size(32f * s, 20f * s))
+    drawCircle(Color.White, 7f * s, Offset(bx - 72f * s, by - 134f * s))
+    drawCircle(BossInk, 3f * s, Offset(bx - 74f * s, by - 134f * s))
+}
+
+/** 9. ESTEGO-PRISMA — Giant crystal-plated stegosaurus shooting rainbow prisms */
+private fun DrawScope.drawStegoPrismBoss(bx: Float, by: Float, s: Float, body: Color, accent: Color, t: Float, p2: Boolean, path: Path) {
+    val stomp = sin(t * 5.5f).toFloat() * 5f * s
+    for (lx in listOf(-38f, -6f, 28f, 54f)) {
+        drawRoundRect(Color(0xFF2E184A), Offset(bx + lx * s, by - 44f * s + (if (lx < 10f) stomp else -stomp)), Size(20f * s, 44f * s), CornerRadius(5f * s))
+    }
+    // 5 luminous prism plates along arch
+    for (i in 0 until 5) {
+        val px = bx - 46f * s + i * 24f * s
+        val col = if (i % 2 == 0) accent else BossCyan
+        path.reset()
+        path.moveTo(px, by - 102f * s); path.lineTo(px + 12f * s, by - (154f + (i % 2) * 14f) * s); path.lineTo(px + 24f * s, by - 102f * s); path.close()
+        drawPath(path, col); drawPath(path, BossInk, style = Stroke(2.4f * s))
+    }
+    drawOval(body, Offset(bx - 56f * s, by - 114f * s), Size(134f * s, 74f * s))
+    drawOval(accent, Offset(bx - 56f * s, by - 114f * s), Size(134f * s, 74f * s), style = Stroke(3f * s))
+    drawRoundRect(body, Offset(bx - 96f * s, by - 98f * s), Size(52f * s, 34f * s), CornerRadius(12f * s))
+    drawCircle(if (p2) BossGold else BossCyan, 7f * s, Offset(bx - 76f * s, by - 82f * s))
+}
+
+/** 10. ESPINO-ABISSAL — Colossal oceanic spinosaurus with towering glowing hydro-sail */
+private fun DrawScope.drawSpinoLeviathanBoss(bx: Float, by: Float, s: Float, body: Color, accent: Color, t: Float, p2: Boolean, path: Path) {
+    val sway = sin(t * 7f).toFloat() * 10f * s
+    // Giant fin sail
+    path.reset()
+    path.moveTo(bx - 36f * s, by - 108f * s)
+    path.quadraticTo(bx + 12f * s, by - 216f * s, bx + 54f * s, by - 94f * s)
+    path.close()
+    drawPath(path, accent); drawPath(path, BossInk, style = Stroke(3.2f * s))
+    // Paddle tail
+    path.reset()
+    path.moveTo(bx + 36f * s, by - 64f * s); path.lineTo(bx + 126f * s, by - 82f * s + sway); path.lineTo(bx + 120f * s, by - 36f * s + sway); path.close()
+    drawPath(path, body); drawPath(path, accent, style = Stroke(2.4f * s))
+    drawRoundRect(body, Offset(bx - 42f * s, by - 114f * s), Size(92f * s, 68f * s), CornerRadius(18f * s))
+    drawRoundRect(Color(0xFF0A2838), Offset(bx - 22f * s, by - 46f * s), Size(24f * s, 46f * s), CornerRadius(6f * s))
+    drawRoundRect(body, Offset(bx + 14f * s, by - 46f * s), Size(24f * s, 46f * s), CornerRadius(6f * s))
+    // Crocodilian long snout
+    drawRoundRect(body, Offset(bx - 108f * s, by - 144f * s), Size(86f * s, 32f * s), CornerRadius(10f * s))
+    drawRoundRect(BossInk, Offset(bx - 108f * s, by - 144f * s), Size(86f * s, 32f * s), CornerRadius(10f * s), style = Stroke(2.8f * s))
+    drawCircle(if (p2) BossGold else BossCyan, 7.5f * s, Offset(bx - 64f * s, by - 130f * s))
+}
+
+/** 11. CARNO-INFERNO — Blazing crimson bull-horned speed predator */
+private fun DrawScope.drawCarnoInfernoBoss(bx: Float, by: Float, s: Float, body: Color, accent: Color, t: Float, p2: Boolean, path: Path) {
+    val dashTilt = sin(t * 12f).toFloat() * 6f * s
+    drawRoundRect(Color(0xFF3A0D0D), Offset(bx - 18f * s, by - 48f * s), Size(22f * s, 48f * s), CornerRadius(6f * s))
+    drawRoundRect(body, Offset(bx + 14f * s, by - 48f * s), Size(22f * s, 48f * s), CornerRadius(6f * s))
+    drawRoundRect(body, Offset(bx - 44f * s, by - 118f * s + dashTilt * 0.4f), Size(86f * s, 72f * s), CornerRadius(16f * s))
+    drawRoundRect(accent, Offset(bx - 44f * s, by - 118f * s + dashTilt * 0.4f), Size(86f * s, 72f * s), CornerRadius(16f * s), style = Stroke(3.2f * s))
+    drawRoundRect(body, Offset(bx - 92f * s, by - 156f * s), Size(68f * s, 48f * s), CornerRadius(14f * s))
+    // Giant sweeping bull horns
+    path.reset()
+    path.moveTo(bx - 52f * s, by - 154f * s); path.lineTo(bx - 92f * s, by - 196f * s); path.lineTo(bx - 36f * s, by - 150f * s); path.close()
+    drawPath(path, BossGold); drawPath(path, BossInk, style = Stroke(2.4f * s))
+    drawCircle(if (p2) Color.White else BossGold, 8f * s, Offset(bx - 70f * s, by - 134f * s))
+}
+
+/** 12. ANQUILO-FORTALEZA — Massive spiked iron fortress ankylosaur with turret & wrecking club */
+private fun DrawScope.drawAnkyloFortressBoss(bx: Float, by: Float, s: Float, body: Color, accent: Color, t: Float, p2: Boolean, path: Path) {
+    val clubSwing = sin(t * 7f).toFloat() * 14f * s
+    // Giant spiked wrecking ball tail
+    drawLine(body, Offset(bx + 52f * s, by - 42f * s), Offset(bx + 124f * s, by - 58f * s + clubSwing), 14f * s, StrokeCap.Round)
+    drawCircle(accent, 22f * s, Offset(bx + 126f * s, by - 58f * s + clubSwing))
+    drawCircle(BossInk, 22f * s, Offset(bx + 126f * s, by - 58f * s + clubSwing), style = Stroke(3f * s))
+    // Armored shell dome + fortress turret
+    drawOval(body, Offset(bx - 56f * s, by - 116f * s), Size(146f * s, 84f * s))
+    drawOval(accent, Offset(bx - 56f * s, by - 116f * s), Size(146f * s, 84f * s), style = Stroke(3.6f * s))
+    drawRoundRect(Color(0xFF2B221E), Offset(bx - 24f * s, by - 144f * s), Size(56f * s, 32f * s), CornerRadius(8f * s))
+    drawRoundRect(Color(0xFF2B221E), Offset(bx - 76f * s, by - 134f * s), Size(58f * s, 14f * s), CornerRadius(4f * s))
+    drawCircle(if (p2) BossRed else BossCyan, 6f * s, Offset(bx - 76f * s, by - 127f * s))
+    // Horned face
+    drawRoundRect(body, Offset(bx - 96f * s, by - 82f * s), Size(58f * s, 44f * s), CornerRadius(10f * s))
+    drawCircle(accent, 7f * s, Offset(bx - 76f * s, by - 64f * s))
 }

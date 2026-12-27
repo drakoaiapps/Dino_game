@@ -12,9 +12,12 @@ import com.example.game.GameViewModel
 import com.example.ui.CardsScreen
 import com.example.ui.DigScreen
 import com.example.ui.DinosScreen
+import com.example.ui.FutureSecretEndingScreen
 import com.example.ui.GameScreen
 import com.example.ui.HomeScreen
+import com.example.ui.IntroStoryScreen
 import com.example.ui.MissionsScreen
+import com.example.ui.ShellyNotebookScreen
 import com.example.ui.ShopScreen
 import com.example.ui.StoryEndingScreen
 import com.example.ui.TrophiesScreen
@@ -101,9 +104,24 @@ class MainActivity : ComponentActivity() {
                         onWatchEnding = { viewModel.openScreen(AppScreen.STORY_ENDING) },
                     )
 
+                    AppScreen.STORY_INTRO -> IntroStoryScreen(
+                        onFinish = viewModel::completeIntroStory,
+                        onBack = { viewModel.openScreen(AppScreen.MENU) },
+                    )
+
                     AppScreen.STORY_ENDING -> StoryEndingScreen(
                         alreadySeen = saveData.storyEndingSeen,
                         onFinish = viewModel::completeShellyEnding,
+                        onBack = { viewModel.openScreen(AppScreen.MENU) },
+                    )
+
+                    AppScreen.FUTURE_SECRET_ENDING -> FutureSecretEndingScreen(
+                        onFinish = viewModel::completeFutureSecretEnding,
+                        onBack = { viewModel.openScreen(AppScreen.MENU) },
+                    )
+
+                    AppScreen.NOTEBOOK -> ShellyNotebookScreen(
+                        saveData = saveData,
                         onBack = { viewModel.openScreen(AppScreen.MENU) },
                     )
 

@@ -17,6 +17,7 @@ class GameEngine(
     private val onRunFinished: (GameHudState, Set<CardId>) -> Unit,
     private val onCardDiscovered: (CardId) -> Unit,
     private val onTutorialCompleted: () -> Unit = {},
+    private val onSecretMillionMeters: () -> Unit = {},
 ) {
     companion object {
         const val WORLD_WIDTH = 1000f
@@ -31,6 +32,7 @@ class GameEngine(
         private const val SLAM_VEL = -1680f
         private const val SLAM_SHOT_COOLDOWN_SEC = 2.0f
         private const val FIRE_TRAIL_COOLDOWN_SEC = 2.0f
+        private const val SHELTER_WAIT_DURATION = 2.2f
         private const val MAX_PARTICLES = 72
         private const val MAX_FLOATING_TEXTS = 14
         private const val MAX_PROJECTILES = 28
@@ -100,6 +102,7 @@ class GameEngine(
     var distanceFloat: Float = 0f
     var scoreFloat: Float = 0f
     var amberEarned: Int = 0
+    var christmasStarsEarned: Int = 0
     var combo: Int = 0
     var maxCombo: Int = 0
     var comboDecayTimer: Float = 0f
@@ -112,6 +115,8 @@ class GameEngine(
     var fury: Float = 0f
     var isOverdrive: Boolean = false
     var overdriveTimer: Float = 0f
+    var activeFuryTitle: String = ""
+    var spinoAutoParryTimer: Float = 0f
     var phoenixUsed: Boolean = false
 
     // World Events
@@ -120,6 +125,8 @@ class GameEngine(
     private var eventTimeRemaining: Float = 0f
     private var eventHazardTimer: Float = 0f
     private var eventShelterTimer: Float = 0f
+    private var shelterWaitRemaining: Float = 0f
+    var eventsSurvived: Int = 0
     private var nextEventDistance: Float = 135f
     private var preEclipseBiome: Biome? = null
     private var lastEventIndex: Int = -1
@@ -152,11 +159,13 @@ class GameEngine(
     private var bossRotation: List<BossType> = BossType.entries
     private val recentPatterns = ArrayDeque<Int>(3)
 
-    // Auto card timers
+    // Auto card & passive timers
     private var cometTimer: Float = 4.2f
     private var drakoBreathTimer: Float = 3.0f
     private var boneTurretTimer: Float = 2.2f
     private var autoBoltTimer: Float = 2.0f
+    private var passiveAcidTimer: Float = 3.2f
+    private var christmasStarTimer: Float = 2.6f
     private var slamShotCooldownTimer: Float = 0f
     private var fireTrailCooldown: Float = 0f
     private var echoTimer: Float = 0f
@@ -170,6 +179,7 @@ class GameEngine(
     private var draftOptions: List<CardDef> = emptyList()
     private var saveSnapshot: PlayerSaveData = PlayerSaveData()
     private var runFinalized: Boolean = false
+    private var secretEndingTriggered: Boolean = false
     private var completedMissionsThisRun: List<MissionDef> = emptyList()
 
     // Active entities
@@ -206,13 +216,22 @@ class GameEngine(
         masteredPerk = if (isMasteredRun) CharacterCatalog.masteredPerkFor(skin.id) else null
         newlyMasteredDinoName = null
         activeRelic = if (mode == GameMode.CLASSIC) RelicId.NONE else save.equippedRelic
-        biome = Biome.FOREST
+        biome = when (selectedMode) {
+            GameMode.CHRISTMAS_BLITZ -> Biome.CHRISTMAS_SNOW
+            GameMode.FUTURE_3042 -> Biome.FUTURE_NEON
+            else -> Biome.FOREST
+        }
         preEclipseBiome = null
         prevBestForDiff = when (mode) {
             GameMode.CLASSIC -> save.classicBestScore
             GameMode.AMBER_RUSH -> save.amberRushBest
             GameMode.BOSS_GAUNTLET -> save.gauntletBestBosses
             GameMode.ONE_HIT_DASH -> save.instinctBestScore
+            GameMode.DASH_SURGE -> save.turboBestScore
+            GameMode.STORM_SURVIVAL -> save.stormBestEvents
+            GameMode.HIGH_JUMP -> save.skyBestScore
+            GameMode.CHRISTMAS_BLITZ -> save.christmasBestScore
+            GameMode.FUTURE_3042 -> save.futureBestScore
             GameMode.CHAOS -> when (difficulty) {
                 Difficulty.NORMAL -> save.bestScoreNormal
                 Difficulty.HARD -> save.bestScoreHard
@@ -255,14 +274,15 @@ class GameEngine(
 
         val vitalityBonus = if (mode == GameMode.CLASSIC || mode == GameMode.ONE_HIT_DASH) 0 else (save.upgradeLevels[UpgradeId.VITALITY] ?: 0)
         val masteryHearts = if (mode == GameMode.CLASSIC || mode == GameMode.ONE_HIT_DASH) 0 else (masteredPerk?.extraHearts ?: 0)
-        val relicHearts = if (mode == GameMode.CLASSIC || mode == GameMode.ONE_HIT_DASH || activeRelic != RelicId.AMBER_HEART) 0 else 1
+        val relicHearts = if (mode == GameMode.CLASSIC || mode == GameMode.ONE_HIT_DASH || (activeRelic != RelicId.AMBER_HEART && activeRelic != RelicId.FROST_STAR)) 0 else 1
         maxHearts = when (mode) {
             GameMode.CLASSIC, GameMode.ONE_HIT_DASH -> 1
             else -> difficulty.baseHearts + skin.extraHeart + vitalityBonus + masteryHearts + relicHearts
         }
         hearts = maxHearts
         shieldReady = mode != GameMode.CLASSIC && mode != GameMode.ONE_HIT_DASH &&
-            (difficulty.startShield || cardCount(CardId.OBSIDIAN_SHIELD) > 0 || cardCount(CardId.FUTURE_SHIELD) > 0 || activeRelic == RelicId.GUARDIAN_SHELL)
+            (difficulty.startShield || cardCount(CardId.OBSIDIAN_SHIELD) > 0 || cardCount(CardId.FUTURE_SHIELD) > 0 ||
+                activeRelic == RelicId.GUARDIAN_SHELL || activeRelic == RelicId.FROST_STAR || skin.id == DinoSkinId.FROST_REX)
         shieldRechargeTimer = 0f
         phoenixUsed = false
 
@@ -298,26 +318,37 @@ class GameEngine(
             mode == GameMode.CLASSIC -> 340f
             mode == GameMode.ONE_HIT_DASH -> 530f
             mode == GameMode.AMBER_RUSH -> 480f
+            mode == GameMode.DASH_SURGE -> 490f
+            mode == GameMode.STORM_SURVIVAL -> 425f
+            mode == GameMode.HIGH_JUMP -> 435f
+            mode == GameMode.CHRISTMAS_BLITZ -> 445f
+            mode == GameMode.FUTURE_3042 -> 525f
             playTutorial && mode == GameMode.CHAOS -> 335f
             else -> difficulty.baseSpeed
         }
         distanceFloat = 0f
         scoreFloat = 0f
         amberEarned = 0
+        christmasStarsEarned = 0
         combo = 0
         maxCombo = 0
         comboDecayTimer = 0f
         fury = 0f
         isOverdrive = false
         overdriveTimer = 0f
+        activeFuryTitle = ""
+        spinoAutoParryTimer = 0f
         modeTimeRemainingSec = if (mode == GameMode.AMBER_RUSH) 45f else 0f
 
         activeEvent = WorldEventType.NONE
         eventTimeRemaining = 0f
         eventHazardTimer = 0f
         eventShelterTimer = 0f
+        shelterWaitRemaining = 0f
+        eventsSurvived = 0
         nextEventDistance = when (mode) {
             GameMode.CLASSIC, GameMode.AMBER_RUSH, GameMode.BOSS_GAUNTLET -> Float.MAX_VALUE
+            GameMode.STORM_SURVIVAL -> 48f
             else -> 128f
         }
 
@@ -342,6 +373,7 @@ class GameEngine(
         nextBossDistance = when (mode) {
             GameMode.CLASSIC, GameMode.AMBER_RUSH -> Float.MAX_VALUE
             GameMode.BOSS_GAUNTLET -> 12f
+            GameMode.STORM_SURVIVAL -> 360f
             else -> 245f
         }
         lastBossEndDistance = 0f
@@ -353,9 +385,12 @@ class GameEngine(
         drakoBreathTimer = 3.0f
         boneTurretTimer = 2.2f
         autoBoltTimer = 2.0f
+        passiveAcidTimer = 3.2f
+        christmasStarTimer = if (mode == GameMode.CHRISTMAS_BLITZ) 2.2f else 4.2f
         spawnTimer = 1.1f
         amberSpawnTimer = if (mode == GameMode.AMBER_RUSH) 1.05f else 1.4f
         runFinalized = false
+        secretEndingTriggered = false
         completedMissionsThisRun = emptyList()
 
         obstacles.clear()
@@ -614,12 +649,24 @@ class GameEngine(
             }
         }
 
-        // Overdrive
+        // Overdrive & passive aura timers
+        spinoAutoParryTimer = max(0f, spinoAutoParryTimer - dt)
         if (isOverdrive) {
             overdriveTimer -= dt
             fury = max(0f, (overdriveTimer / overdriveDuration()) * 100f)
+            if (spinoAutoParryTimer > 0f) {
+                projScratch.clear()
+                projScratch.addAll(projectiles)
+                for (i in projScratch.indices) {
+                    val p = projScratch[i]
+                    if (!p.dead && p.kind == ProjectileKind.BOSS_ORB_PARRY && abs(p.x - dinoX) < 130f) {
+                        reflectOrb(p)
+                    }
+                }
+            }
             if (overdriveTimer <= 0f) {
                 isOverdrive = false
+                activeFuryTitle = ""
                 fury = 0f
             }
         }
@@ -643,6 +690,11 @@ class GameEngine(
             mode == GameMode.CLASSIC -> (340f + distanceFloat * 0.22f).coerceAtMost(580f)
             mode == GameMode.AMBER_RUSH -> (440f + distanceFloat * 0.14f).coerceAtMost(600f)
             mode == GameMode.ONE_HIT_DASH -> ((510f + distanceFloat * 0.36f).coerceAtMost(880f)) * chronoScale
+            mode == GameMode.DASH_SURGE -> ((490f + distanceFloat * 0.36f).coerceAtMost(840f)) * chronoScale
+            mode == GameMode.STORM_SURVIVAL -> ((425f + distanceFloat * 0.28f).coerceAtMost(690f)) * chronoScale
+            mode == GameMode.HIGH_JUMP -> ((435f + distanceFloat * 0.30f).coerceAtMost(730f)) * chronoScale
+            mode == GameMode.CHRISTMAS_BLITZ -> ((445f + distanceFloat * 0.32f).coerceAtMost(760f)) * chronoScale
+            mode == GameMode.FUTURE_3042 -> ((525f + distanceFloat * 0.38f).coerceAtMost(900f)) * chronoScale
             tutorialStep != TutorialStep.NONE -> 335f
             else -> ((difficulty.baseSpeed + distanceFloat * 0.34f * difficulty.speedScale).coerceAtMost(chaosCap)) * chronoScale
         }
@@ -659,17 +711,20 @@ class GameEngine(
         }
         val dashBoost = if (dashTimer > 0f) 1.65f else 1.0f
         val galePenalty = if (activeEvent == WorldEventType.GALE_STORM && !isDucking) 0.88f else 1.0f
-        val tarPenalty = if (tarSlowTimer > 0f && cardCount(CardId.TAR_RUNNER) == 0) 0.72f else 1.0f
+        val tarPenalty = if (tarSlowTimer > 0f && cardCount(CardId.TAR_RUNNER) == 0) {
+            if (skin.id == DinoSkinId.SPINO_THUNDER) 1.12f else 0.72f
+        } else 1.0f
 
         currentSpeed += (baseTarget - currentSpeed) * (dt * (if (mode == GameMode.CLASSIC) 1.8f else 3f))
         val effSpeed = currentSpeed * overdriveBoost * duckBoost * dashBoost * galePenalty * tarPenalty
-        worldScroll += effSpeed * dt
+        val worldAdvanceSpeed = if (isSheltered && shelterWaitRemaining > 0f) effSpeed * 0.14f else effSpeed
+        worldScroll += worldAdvanceSpeed * dt
 
         // Handle Interactive Tutorial mode cleanly
         if (tutorialStep != TutorialStep.NONE) {
             updateTutorial(dt, effSpeed)
             updateDinoPhysics(dt, effSpeed)
-            updateObstacles(dt, effSpeed)
+            updateObstacles(dt, worldAdvanceSpeed)
             updateEffects(dt)
             frameTick++
             hudEmitAccum += dt
@@ -691,8 +746,19 @@ class GameEngine(
         }
 
         // Real Run Distance & Score
-        val distDelta = (effSpeed * dt) / 28f
+        val distDelta = (worldAdvanceSpeed * dt) / 28f
         distanceFloat += distDelta
+        if (!secretEndingTriggered && distanceFloat >= GameCatalog.SECRET_TIME_MACHINE_METERS) {
+            secretEndingTriggered = true
+            runFinalized = true
+            sound.playBossDefeat()
+            onRunFinished(buildHudSnapshot(), discoveredThisRun.toSet())
+            phase = GamePhase.IDLE
+            duckHeld = false
+            onSecretMillionMeters()
+            emitHud(force = true)
+            return
+        }
         if (distanceFloat >= nextMilestoneMeters) {
             val milestone = nextMilestoneMeters
             nextMilestoneMeters += 500
@@ -702,14 +768,24 @@ class GameEngine(
             addShockwaveSafe(Shockwave(dinoX + 30f, dinoY + 45f, 12f, 210f, Color(0xFFFFC93C), 0.42f, 0.42f))
             spawnFloatingText(dinoX + 55f, dinoY + 135f, "MARCO ${milestone}m! +15", Color(0xFFFFC93C), 1.32f)
         }
-        val modeScoreMult = if (mode == GameMode.ONE_HIT_DASH) 3f else 1f
+        val modeScoreMult = when (mode) {
+            GameMode.ONE_HIT_DASH -> 3f
+            GameMode.FUTURE_3042 -> 1.5f
+            GameMode.CHRISTMAS_BLITZ -> 1.25f
+            else -> 1f
+        }
         val scoreMult = if (mode == GameMode.CLASSIC) 1f else {
             (1f + combo * 0.08f) * difficulty.scoreMultiplier * modeScoreMult *
                 (if (isOverdrive) 2f else 1f) *
                 (if (duckHoldDuration > 0.45f && cardCount(CardId.TURBO_SLIDE) > 0) 1.25f else 1f)
         }
         scoreFloat += distDelta * 10f * scoreMult
-        val compareVal = if (mode == GameMode.BOSS_GAUNTLET) bossesDefeated else if (mode == GameMode.AMBER_RUSH) amberEarned else scoreFloat.toInt()
+        val compareVal = when (mode) {
+            GameMode.BOSS_GAUNTLET -> bossesDefeated
+            GameMode.AMBER_RUSH -> amberEarned
+            GameMode.STORM_SURVIVAL -> eventsSurvived
+            else -> scoreFloat.toInt()
+        }
         if (compareVal > prevBestForDiff && prevBestForDiff > 0 && !isNewRecord) {
             isNewRecord = true
             spawnFloatingText(dinoX + 30f, dinoY + 120f, "NOVO RECORDE!", Color(0xFFFFC93C), 1.3f)
@@ -717,19 +793,29 @@ class GameEngine(
 
         // Mode-specific Card Drafts, World Events, and Bosses
         when (mode) {
-            GameMode.CHAOS, GameMode.ONE_HIT_DASH -> {
+            GameMode.CHAOS, GameMode.ONE_HIT_DASH, GameMode.DASH_SURGE,
+            GameMode.STORM_SURVIVAL, GameMode.HIGH_JUMP, GameMode.CHRISTMAS_BLITZ,
+            GameMode.FUTURE_3042 -> {
                 if (boss == null && distanceFloat >= nextDraftDistance && bossesDefeated == 0) {
                     nextDraftDistance = Float.MAX_VALUE
                     triggerCardDraft()
                     return
                 }
                 if (boss == null && activeEvent == WorldEventType.NONE && distanceFloat >= nextEventDistance) {
-                    val events = WorldEventType.entries.filter { it != WorldEventType.NONE }
+                    val events = if (mode == GameMode.STORM_SURVIVAL) {
+                        listOf(WorldEventType.EARTHQUAKE, WorldEventType.SANDSTORM_ROCKS, WorldEventType.GALE_STORM, WorldEventType.FOSSIL_STAMPEDE)
+                    } else {
+                        WorldEventType.entries.filter { it != WorldEventType.NONE }
+                    }
                     var idx = Random.nextInt(events.size)
                     if (idx == lastEventIndex) idx = (idx + 1) % events.size
                     lastEventIndex = idx
                     triggerEvent(events[idx])
-                    nextEventDistance = distanceFloat + 165f + Random.nextFloat() * 45f
+                    nextEventDistance = if (mode == GameMode.STORM_SURVIVAL) {
+                        distanceFloat + 28f + Random.nextFloat() * 18f
+                    } else {
+                        distanceFloat + 165f + Random.nextFloat() * 45f
+                    }
                 }
                 updateWorldEvent(dt)
                 if (boss == null && activeEvent == WorldEventType.NONE && distanceFloat >= nextBossDistance) {
@@ -806,11 +892,20 @@ class GameEngine(
             }
 
             if (mode != GameMode.CLASSIC) updateAutoCardAttacks(dt)
+            if (mode != GameMode.CLASSIC && (mode == GameMode.CHRISTMAS_BLITZ || ChristmasEvent.isActive())) {
+                christmasStarTimer -= dt
+                if (christmasStarTimer <= 0f) {
+                    val starBonusRate = if (skin.id == DinoSkinId.RENO_CERATOPS || skin.id == DinoSkinId.FROST_REX) 0.72f else 1f
+                    christmasStarTimer = (if (mode == GameMode.CHRISTMAS_BLITZ) 2.2f else 4.2f) * starBonusRate
+                    val starVal = if (skin.id == DinoSkinId.RENO_CERATOPS || activeRelic == RelicId.SLED_BELL_CORE) 2 else 1
+                    addPickupSafe(Pickup(idSeq++, PickupKind.CHRISTMAS_STAR, WORLD_WIDTH + 60f, 80f + Random.nextFloat() * 95f, starVal, bobPhase = Random.nextFloat() * 3f))
+                }
+            }
         }
 
-        updateObstacles(dt, effSpeed)
+        updateObstacles(dt, worldAdvanceSpeed)
         updateProjectiles(dt)
-        updatePickups(dt, effSpeed)
+        updatePickups(dt, worldAdvanceSpeed)
         updateEffects(dt)
 
         frameTick++
@@ -896,18 +991,51 @@ class GameEngine(
 
     private fun updateWorldEvent(dt: Float) {
         if (activeEvent == WorldEventType.NONE) return
+        val canHideInShelter = activeEvent == WorldEventType.EARTHQUAKE || activeEvent == WorldEventType.SANDSTORM_ROCKS
+        if (canHideInShelter && isSheltered) {
+            if (shelterWaitRemaining <= 0f) {
+                shelterWaitRemaining = SHELTER_WAIT_DURATION
+            } else {
+                shelterWaitRemaining -= dt
+                if (shelterWaitRemaining <= 0f) {
+                    shelterWaitRemaining = 0f
+                    eventsSurvived += 1
+                    addAmberValue(15)
+                    addFury(25f)
+                    addCombo(2, 3.5f)
+                    sound.playBossDefeat()
+                    spawnFloatingText(dinoX + 20f, 134f, "TEMPESTADE PASSOU! +15", Color(0xFF2CE58B), 1.25f)
+                    if (cardCount(CardId.SHELTER_BUNKER) > 0) {
+                        val bonus = 12 * cardCount(CardId.SHELTER_BUNKER)
+                        addAmberValue(bonus)
+                    }
+                    activeEvent = WorldEventType.NONE
+                    obstacles.filter { it.kind == ObstacleKind.STORM_ROCK || it.kind == ObstacleKind.GROUND_CRACK }.forEach { it.dead = true }
+                    if (tutorialStep == TutorialStep.SHELTER) {
+                        tutorialStep = TutorialStep.DONE
+                        tutorialDoneTimer = 1.6f
+                    }
+                    return
+                }
+            }
+        } else {
+            shelterWaitRemaining = 0f
+        }
+
         eventTimeRemaining -= dt
         if (eventTimeRemaining <= 0f) {
             if (activeEvent == WorldEventType.INK_ECLIPSE && preEclipseBiome != null) {
                 biome = preEclipseBiome!!
                 preEclipseBiome = null
             }
+            eventsSurvived += 1
             if (cardCount(CardId.SHELTER_BUNKER) > 0) {
                 val bonus = 12 * cardCount(CardId.SHELTER_BUNKER)
                 addAmberValue(bonus)
                 spawnFloatingText(dinoX + 30f, 125f, "BUNKER +$bonus!", Color(0xFFFFB830), 1.2f)
             }
             activeEvent = WorldEventType.NONE
+            shelterWaitRemaining = 0f
             return
         }
 
@@ -1003,7 +1131,10 @@ class GameEngine(
         }
 
         val relicAirJump = if (activeRelic == RelicId.STORM_FEATHER) 1 else 0
-        val maxJumps = if (mode == GameMode.CLASSIC) 1 else 2 + cardCount(CardId.DOUBLE_JUMP_PLUS) + relicAirJump
+        val modeAirJump = if (mode == GameMode.HIGH_JUMP) 3 else 0
+        val spinoJump = if (mode != GameMode.CLASSIC && skin.id == DinoSkinId.SPINO_THUNDER) 1 else 0
+        val maxJumps = if (mode == GameMode.CLASSIC) 1 else 2 + cardCount(CardId.DOUBLE_JUMP_PLUS) + relicAirJump + modeAirJump + spinoJump
+        val gravityEff = if (mode == GameMode.HIGH_JUMP) GRAVITY * 0.72f else GRAVITY
         if (jumpBufferTimer > 0f) {
             if (coyoteTimer > 0f) {
                 dinoVy = JUMP_VEL
@@ -1028,6 +1159,10 @@ class GameEngine(
                 addShockwaveSafe(Shockwave(dinoX + 25f, dinoY + 12f, 8f, 62f, Color(0xFF2CE6FF), 0.25f, 0.25f))
                 burstParticles(dinoX + 20f, dinoY + 6f, 8, Color(0xFF2CE6FF), 210f)
                 spawnFireTrailEmber()
+                // VELOCE 100% Fury passive extra slash per jump
+                if (isOverdrive && skin.id == DinoSkinId.VELOCE) {
+                    addProjectileSafe(Projectile(idSeq++, ProjectileKind.PLAYER_BOLT, dinoX + 52f, dinoY + 34f, 1060f, 0f, 15f, 15f * damageMultiplier(), life = 1.5f, tint = Color(0xFF2CE6FF)))
+                }
                 // AIR_SURGE: double jump creates a pulse that auto-parries nearby orbs!
                 val surgeLevel = cardCount(CardId.AIR_SURGE)
                 if (surgeLevel > 0) {
@@ -1050,7 +1185,7 @@ class GameEngine(
         }
 
         if (dashTimer <= 0f || dinoY > 2f) {
-            if (dashTimer <= 0f) dinoVy -= GRAVITY * dt
+            if (dashTimer <= 0f) dinoVy -= gravityEff * dt
             dinoY += dinoVy * dt
             if (dinoY <= 0f) {
                 dinoY = 0f
@@ -1156,6 +1291,27 @@ class GameEngine(
                 )
             }
         }
+
+        if (skin.id == DinoSkinId.DILO) {
+            passiveAcidTimer -= dt
+            if (passiveAcidTimer <= 0f) {
+                passiveAcidTimer = 3.2f
+                addProjectileSafe(
+                    Projectile(
+                        id = idSeq++,
+                        kind = ProjectileKind.PLAYER_BOLT,
+                        x = dinoX + 52f,
+                        y = dinoY + 46f,
+                        vx = 910f,
+                        vy = -25f,
+                        radius = 12f,
+                        damage = 9f * damageMultiplier(),
+                        life = 1.4f,
+                        tint = Color(0xFF9BFF38),
+                    ),
+                )
+            }
+        }
     }
 
     private fun onSlamImpact() {
@@ -1245,7 +1401,7 @@ class GameEngine(
     private fun onObstacleSmashed(obs: Obstacle) {
         obs.dead = true
         runSlamBreaks++
-        addCombo(1, 2.5f)
+        addCombo(if (mode == GameMode.DASH_SURGE) 2 else 1, 2.5f)
         val lumber = cardCount(CardId.LUMBERJACK_DASH)
         val barrelGold = if (obs.kind == ObstacleKind.BARREL_STACK) cardCount(CardId.BARREL_GOLD) else 0
         val isBigWall = obs.kind == ObstacleKind.TREE_TRUNK
@@ -1254,6 +1410,8 @@ class GameEngine(
         addFury(8f + barrelGold * 10f)
         if (lumber > 0) {
             dashCooldownTimer *= 0.55f
+        } else if (mode == GameMode.DASH_SURGE) {
+            dashCooldownTimer *= 0.70f
         }
         val smashColor = if (isBigWall) {
             when (biome) {
@@ -1261,8 +1419,9 @@ class GameEngine(
                 Biome.QUAKE -> Color(0xFFA67F59)
                 Biome.DESERT -> Color(0xFFFFCE73)
                 Biome.VOLCANO -> Color(0xFFFF6B2B)
-                Biome.GLACIER -> Color(0xFF9AF5FF)
+                Biome.GLACIER, Biome.CHRISTMAS_SNOW -> Color(0xFF9AF5FF)
                 Biome.COSMIC -> Color(0xFFB56BFF)
+                Biome.FUTURE_NEON -> Color(0xFF38F8FF)
             }
         } else {
             Color(0xFFFFB830)
@@ -1536,121 +1695,319 @@ class GameEngine(
 
         b.attackCooldown -= dt
         if (b.attackCooldown <= 0f) {
-            val cycle = when (b.type) {
+            val cycle: List<BossAttack> = when (b.type) {
                 BossType.REXO -> listOf(
-                    BossAttack.FIREBALL_LOW,
-                    BossAttack.SHOCKWAVE_SLAM,
-                    BossAttack.PARRY_ORB,
-                    BossAttack.BEAM_HIGH,
+                    BossAttack.REXO_MAGMA_BALL,
+                    BossAttack.REXO_TAIL_SHOCK,
+                    BossAttack.REXO_CYAN_ORB,
+                    BossAttack.REXO_OPTIC_BEAM,
                 )
                 BossType.VELOCI_NINJA -> listOf(
-                    BossAttack.SHURIKEN_FAN,
-                    BossAttack.DASH_SLASH,
-                    BossAttack.BEAM_HIGH,
-                    BossAttack.PARRY_ORB,
+                    BossAttack.NINJA_SHURIKEN_FAN,
+                    BossAttack.NINJA_SHADOW_SLASH,
+                    BossAttack.NINJA_SMOKE_LEAP,
+                    BossAttack.NINJA_CYAN_KUNAI,
+                )
+                BossType.DILO_TOXIC -> listOf(
+                    BossAttack.DILO_VENOM_LOB,
+                    BossAttack.DILO_SPIT_STREAM,
+                    BossAttack.DILO_GOLD_BILE_ORB,
+                    BossAttack.DILO_TOXIC_WAVE,
                 )
                 BossType.TRICERA_BLITZ -> listOf(
-                    BossAttack.STAMPEDE_CHARGE,
-                    BossAttack.BARREL_TOSS,
-                    BossAttack.SHOCKWAVE_SLAM,
-                    BossAttack.PARRY_ORB,
+                    BossAttack.TRICERA_HORN_CHARGE,
+                    BossAttack.TRICERA_BARREL_CATAPULT,
+                    BossAttack.TRICERA_QUAKE_STOMP,
+                    BossAttack.TRICERA_VIOLET_ORB,
                 )
                 BossType.PTERO_STORM -> listOf(
-                    BossAttack.LIGHTNING_RAIN,
-                    BossAttack.PARRY_ORB,
-                    BossAttack.DOUBLE_BARRAGE,
-                    BossAttack.BEAM_HIGH,
+                    BossAttack.PTERO_LIGHTNING_STRIKE,
+                    BossAttack.PTERO_SONIC_SCREECH,
+                    BossAttack.PTERO_WING_GUST,
+                    BossAttack.PTERO_STORM_PARRY_ORB,
+                )
+                BossType.STEGO_PRISM -> listOf(
+                    BossAttack.STEGO_SOLAR_ARCH,
+                    BossAttack.STEGO_PLATE_VOLLEY,
+                    BossAttack.STEGO_GOLD_ORB,
+                    BossAttack.STEGO_SPIKE_LINE,
                 )
                 BossType.DRAKOBLOXXER -> listOf(
-                    BossAttack.FIRE_VOLLEY,
-                    BossAttack.SHOCKWAVE_SLAM,
-                    BossAttack.BEAM_HIGH,
-                    BossAttack.STAMPEDE_CHARGE,
-                    BossAttack.DOUBLE_BARRAGE,
+                    BossAttack.DRAKO_BLOCK_BREATH,
+                    BossAttack.DRAKO_STUD_RAIN,
+                    BossAttack.DRAKO_GOLD_CORE_ORB,
+                    BossAttack.DRAKO_FLAME_SWEEP,
                 )
                 BossType.MAMMOTH_COLOSSUS -> listOf(
-                    BossAttack.BARREL_TOSS,
-                    BossAttack.SHOCKWAVE_SLAM,
-                    BossAttack.STAMPEDE_CHARGE,
-                    BossAttack.BEAM_HIGH,
+                    BossAttack.MAMMOTH_GLACIAL_SLAM,
+                    BossAttack.MAMMOTH_ICE_PILLAR,
+                    BossAttack.MAMMOTH_BLIZZARD_GUST,
+                    BossAttack.MAMMOTH_VIOLET_ORB,
+                )
+                BossType.SPINO_LEVIATHAN -> listOf(
+                    BossAttack.SPINO_TIDAL_WAVE,
+                    BossAttack.SPINO_SAIL_BOLTS,
+                    BossAttack.SPINO_ABYSS_ORB,
+                    BossAttack.SPINO_HYDRO_BEAM,
+                )
+                BossType.CARNO_INFERNO -> listOf(
+                    BossAttack.CARNO_BULL_RUSH,
+                    BossAttack.CARNO_EMBER_VOLLEY,
+                    BossAttack.CARNO_CINDER_RAIN,
+                    BossAttack.CARNO_GOLD_ORB,
+                )
+                BossType.ANKYLO_FORTRESS -> listOf(
+                    BossAttack.ANKYLO_MACE_SLAM,
+                    BossAttack.ANKYLO_ARMOR_BOULDER,
+                    BossAttack.ANKYLO_SHELL_LASER,
+                    BossAttack.ANKYLO_VIOLET_ORB,
                 )
                 BossType.MECHA_ASTEROID -> listOf(
-                    BossAttack.ORBIT_BARRAGE,
-                    BossAttack.METEOR_BARRAGE,
-                    BossAttack.DOUBLE_BARRAGE,
-                    BossAttack.BEAM_HIGH,
+                    BossAttack.MECHA_ORBIT_BARRAGE,
+                    BossAttack.MECHA_METEOR_SHOWER,
+                    BossAttack.MECHA_OMEGA_LASER,
+                    BossAttack.MECHA_SUPERNOVA_RING,
                 )
             }
             b.pendingAttack = cycle[b.attackIndex % cycle.size]
             b.attackIndex += 1
-            val tierSpeed = (1f - (b.type.tier - 1) * 0.06f).coerceAtLeast(0.75f)
+            val tierSpeed = (1f - (b.type.tier - 1) * 0.05f).coerceAtLeast(0.75f)
             b.telegraphTimer = (if (b.phaseTwo) 0.58f else 0.78f) * tierSpeed
             b.attackCooldown = (if (b.phaseTwo) 1.38f else 1.92f) * tierSpeed
         }
     }
 
+    private fun spawnTargetedAerialDrop(
+        bx: Float,
+        i: Int,
+        radius: Float,
+        tint: Color,
+        parryable: Boolean = false,
+        parryType: ParryType = ParryType.CYAN_COUNTER,
+    ) {
+        // Compute starting (x, y) so diagonal velocity sweeps cleanly across DINO_BASE_X at playable jump/duck height (52..104f)!
+        val vy = -540f * difficulty.speedScale
+        val vx = -260f * difficulty.speedScale
+        val startY = 400f + i * 38f
+        val targetH = 52f + (i % 3) * 26f
+        val tFlight = (startY - targetH) / (-vy)
+        val spawnX = (DINO_BASE_X + (-vx) * tFlight + i * 24f).coerceAtMost(bx + 120f)
+        addProjectileSafe(
+            Projectile(
+                id = idSeq++,
+                kind = if (parryable) ProjectileKind.BOSS_ORB_PARRY else ProjectileKind.BOSS_FIREBALL,
+                x = spawnX,
+                y = startY,
+                vx = vx,
+                vy = vy,
+                radius = radius,
+                life = 2.6f,
+                tint = tint,
+                parryType = parryType,
+            ),
+        )
+    }
+
     private fun executeBossAttack(b: BossState) {
         val bx = b.x * WORLD_WIDTH - 45f
+        val spd = difficulty.speedScale
         val accent = b.type.accentColor
         when (b.pendingAttack) {
-            BossAttack.PARRY_ORB -> {
-                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_ORB_PARRY, bx, 48f, -470f * difficulty.speedScale, 0f, 25f, life = 4f, tint = accent))
+            // REXO
+            BossAttack.REXO_MAGMA_BALL -> {
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_FIREBALL, bx, 26f, -620f * spd, 0f, 20f, life = 3f, tint = accent))
             }
-            BossAttack.BEAM_HIGH -> {
-                obstacles.add(Obstacle(idSeq++, ObstacleKind.LASER_GATE, bx + 20f, 50f, 118f, 38f))
-            }
-            BossAttack.FIREBALL_LOW -> {
-                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_FIREBALL, bx, 26f, -620f * difficulty.speedScale, 0f, 20f, life = 3f, tint = accent))
-            }
-            BossAttack.SHOCKWAVE_SLAM -> {
-                shakeIntensity = 12f
+            BossAttack.REXO_TAIL_SHOCK -> {
+                shakeIntensity = 11f
                 obstacles.add(Obstacle(idSeq++, ObstacleKind.SHOCK_WAVE, bx, 0f, 54f, 54f))
             }
-            BossAttack.STAMPEDE_CHARGE -> {
-                shakeIntensity = 10f
-                obstacles.add(Obstacle(idSeq++, ObstacleKind.SHOCK_WAVE, bx, 0f, 56f, 54f))
-                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_ORB_PARRY, bx + 300f, 48f, -490f * difficulty.speedScale, 0f, 25f, life = 4.2f, tint = accent))
+            BossAttack.REXO_CYAN_ORB -> {
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_ORB_PARRY, bx, 48f, -470f * spd, 0f, 25f, life = 4f, tint = ParryType.CYAN_COUNTER.color, parryType = ParryType.CYAN_COUNTER))
             }
-            BossAttack.DOUBLE_BARRAGE -> {
-                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_ORB_PARRY, bx, 46f, -520f * difficulty.speedScale, 0f, 25f, life = 4f, tint = accent))
-                obstacles.add(Obstacle(idSeq++, ObstacleKind.LOW_PTERO, bx + 340f, 48f, 76f, 42f))
+            BossAttack.REXO_OPTIC_BEAM -> {
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.LASER_GATE, bx + 20f, 50f, 118f, 38f))
             }
-            BossAttack.SHURIKEN_FAN -> {
-                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_FIREBALL, bx, 24f, -650f * difficulty.speedScale, 0f, 14f, life = 3f, tint = Color(0xFF2CE58B)))
-                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_ORB_PARRY, bx + 110f, 54f, -580f * difficulty.speedScale, 0f, 20f, life = 3.5f, tint = Color(0xFF2CE58B)))
-                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_FIREBALL, bx + 20f, 128f, -620f * difficulty.speedScale, -18f, 14f, life = 3f, tint = Color(0xFF2CE58B)))
+
+            // VELOCI_NINJA
+            BossAttack.NINJA_SHURIKEN_FAN -> {
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_FIREBALL, bx, 24f, -650f * spd, 0f, 14f, life = 3f, tint = Color(0xFF2CE58B)))
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_FIREBALL, bx + 40f, 118f, -620f * spd, -22f, 14f, life = 3f, tint = Color(0xFF2CE58B)))
             }
-            BossAttack.DASH_SLASH -> {
+            BossAttack.NINJA_SHADOW_SLASH -> {
                 shakeIntensity = 9f
-                obstacles.add(Obstacle(idSeq++, ObstacleKind.SHOCK_WAVE, bx - 40f, 0f, 58f, 56f))
-                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_ORB_PARRY, bx + 240f, 48f, -640f * difficulty.speedScale, 0f, 22f, life = 3.2f, tint = Color(0xFF2CE58B)))
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.SHOCK_WAVE, bx - 30f, 0f, 56f, 54f))
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.LOW_PTERO, bx + 250f, 48f, 76f, 42f))
             }
-            BossAttack.BARREL_TOSS -> {
+            BossAttack.NINJA_SMOKE_LEAP -> {
+                repeat(2) { i -> spawnTargetedAerialDrop(bx, i, 16f, Color(0xFF2CE58B)) }
+            }
+            BossAttack.NINJA_CYAN_KUNAI -> {
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_ORB_PARRY, bx, 50f, -590f * spd, 0f, 23f, life = 3.5f, tint = ParryType.CYAN_COUNTER.color, parryType = ParryType.CYAN_COUNTER))
+            }
+
+            // DILO_TOXIC
+            BossAttack.DILO_VENOM_LOB -> {
+                repeat(3) { i -> spawnTargetedAerialDrop(bx, i, 16f, Color(0xFF9BFF38)) }
+            }
+            BossAttack.DILO_SPIT_STREAM -> {
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.SPIKE_ARCH, bx + 20f, 48f, 148f, 38f))
+            }
+            BossAttack.DILO_GOLD_BILE_ORB -> {
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_ORB_PARRY, bx, 50f, -500f * spd, 0f, 25f, life = 4f, tint = ParryType.GOLD_BURST.color, parryType = ParryType.GOLD_BURST))
+            }
+            BossAttack.DILO_TOXIC_WAVE -> {
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.TAR_PIT, bx, 0f, 118f, 14f))
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_FIREBALL, bx + 220f, 26f, -600f * spd, 0f, 18f, life = 3.5f, tint = Color(0xFF9BFF38)))
+            }
+
+            // TRICERA_BLITZ
+            BossAttack.TRICERA_HORN_CHARGE -> {
+                shakeIntensity = 12f
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.SHOCK_WAVE, bx, 0f, 58f, 56f))
+            }
+            BossAttack.TRICERA_BARREL_CATAPULT -> {
                 shakeIntensity = 8f
                 obstacles.add(Obstacle(idSeq++, ObstacleKind.BARREL_STACK, max(bx + 20f, dinoX + 580f), 0f, 74f, 148f, destructible = true))
             }
-            BossAttack.LIGHTNING_RAIN -> {
-                for (i in 0 until 3) {
-                    val sx = bx - i * 165f
-                    addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_FIREBALL, sx + 120f, 410f + i * 35f, -240f * difficulty.speedScale, -520f * difficulty.speedScale, 18f, life = 2.5f, tint = Color(0xFF39F0FF)))
-                }
+            BossAttack.TRICERA_QUAKE_STOMP -> {
+                shakeIntensity = 11f
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.GROUND_CRACK, bx, 0f, 80f, 28f))
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.CRACKED_ROCK, bx + 320f, 0f, 56f, 52f, destructible = true))
             }
-            BossAttack.FIRE_VOLLEY -> {
-                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_FIREBALL, bx, 26f, -610f * difficulty.speedScale, 0f, 20f, life = 3.2f, tint = Color(0xFFFFBE2E)))
-                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_ORB_PARRY, bx + 260f, 50f, -520f * difficulty.speedScale, 0f, 24f, life = 3.8f, tint = Color(0xFFFFBE2E)))
-                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_FIREBALL, bx + 520f, 28f, -600f * difficulty.speedScale, 0f, 20f, life = 3.8f, tint = Color(0xFFFF4663)))
+            BossAttack.TRICERA_VIOLET_ORB -> {
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_ORB_PARRY, bx, 52f, -510f * spd, 0f, 25f, life = 4f, tint = ParryType.VIOLET_SHARD.color, parryType = ParryType.VIOLET_SHARD))
             }
-            BossAttack.ORBIT_BARRAGE -> {
-                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_ORB_PARRY, bx, 48f, -540f * difficulty.speedScale, 0f, 24f, life = 4f, tint = Color(0xFFFFC93C)))
-                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_FIREBALL, bx + 220f, 24f, -630f * difficulty.speedScale, 0f, 19f, life = 4f, tint = Color(0xFFB56BFF)))
-                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_ORB_PARRY, bx + 440f, 52f, -540f * difficulty.speedScale, 0f, 24f, life = 4.2f, tint = Color(0xFF2CE6FF)))
+
+            // PTERO_STORM
+            BossAttack.PTERO_LIGHTNING_STRIKE -> {
+                repeat(3) { i -> spawnTargetedAerialDrop(bx, i, 18f, Color(0xFF39F0FF)) }
             }
-            BossAttack.METEOR_BARRAGE -> {
-                for (i in 0 until 3) {
-                    val sx = bx - i * 185f
-                    addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_FIREBALL, sx + 150f, 420f + i * 40f, -310f * difficulty.speedScale, -560f * difficulty.speedScale, 22f, life = 2.6f, tint = Color(0xFFFF6B2B)))
-                }
+            BossAttack.PTERO_SONIC_SCREECH -> {
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.LASER_GATE, bx + 10f, 50f, 118f, 38f))
             }
+            BossAttack.PTERO_WING_GUST -> {
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.LOW_PTERO, bx + 80f, 48f, 76f, 42f))
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.HIGH_PTERO, bx + 360f, 165f, 72f, 40f))
+            }
+            BossAttack.PTERO_STORM_PARRY_ORB -> {
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_ORB_PARRY, bx, 48f, -530f * spd, 0f, 25f, life = 4f, tint = ParryType.CYAN_COUNTER.color, parryType = ParryType.CYAN_COUNTER))
+            }
+
+            // STEGO_PRISM
+            BossAttack.STEGO_SOLAR_ARCH -> {
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.LASER_GATE, bx + 15f, 50f, 128f, 38f))
+            }
+            BossAttack.STEGO_PLATE_VOLLEY -> {
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_FIREBALL, bx, 26f, -610f * spd, 0f, 16f, life = 3.2f, tint = Color(0xFFFF59D6)))
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_FIREBALL, bx + 200f, 58f, -590f * spd, 0f, 16f, life = 3.5f, tint = Color(0xFFFF59D6)))
+            }
+            BossAttack.STEGO_GOLD_ORB -> {
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_ORB_PARRY, bx, 50f, -520f * spd, 0f, 25f, life = 4f, tint = ParryType.GOLD_BURST.color, parryType = ParryType.GOLD_BURST))
+            }
+            BossAttack.STEGO_SPIKE_LINE -> {
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.CACTUS_SMALL, bx, 0f, 44f, 56f))
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.CACTUS_TALL, bx + 340f, 0f, 48f, 80f))
+            }
+
+            // DRAKOBLOXXER
+            BossAttack.DRAKO_BLOCK_BREATH -> {
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_FIREBALL, bx, 26f, -620f * spd, 0f, 20f, life = 3.2f, tint = Color(0xFFFFBE2E)))
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_FIREBALL, bx + 320f, 28f, -600f * spd, 0f, 20f, life = 3.8f, tint = Color(0xFFFF4663)))
+            }
+            BossAttack.DRAKO_STUD_RAIN -> {
+                repeat(3) { i -> spawnTargetedAerialDrop(bx, i, 19f, Color(0xFFFFBE2E)) }
+            }
+            BossAttack.DRAKO_GOLD_CORE_ORB -> {
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_ORB_PARRY, bx, 50f, -530f * spd, 0f, 25f, life = 4f, tint = ParryType.GOLD_BURST.color, parryType = ParryType.GOLD_BURST))
+            }
+            BossAttack.DRAKO_FLAME_SWEEP -> {
+                shakeIntensity = 10f
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.FALLING_LOG, bx, 48f, 118f, 40f))
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.SHOCK_WAVE, bx + 320f, 0f, 56f, 54f))
+            }
+
+            // MAMMOTH_COLOSSUS
+            BossAttack.MAMMOTH_GLACIAL_SLAM -> {
+                shakeIntensity = 14f
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.SHOCK_WAVE, bx, 0f, 58f, 56f))
+            }
+            BossAttack.MAMMOTH_ICE_PILLAR -> {
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.BARREL_STACK, max(bx + 20f, dinoX + 580f), 0f, 76f, 148f, destructible = true))
+            }
+            BossAttack.MAMMOTH_BLIZZARD_GUST -> {
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.STORM_ROCK, bx + 40f, 68f, 58f, 42f))
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.LASER_GATE, bx + 280f, 50f, 112f, 38f))
+            }
+            BossAttack.MAMMOTH_VIOLET_ORB -> {
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_ORB_PARRY, bx, 52f, -500f * spd, 0f, 25f, life = 4f, tint = ParryType.VIOLET_SHARD.color, parryType = ParryType.VIOLET_SHARD))
+            }
+
+            // SPINO_LEVIATHAN
+            BossAttack.SPINO_TIDAL_WAVE -> {
+                shakeIntensity = 12f
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.SHOCK_WAVE, bx, 0f, 62f, 60f))
+            }
+            BossAttack.SPINO_SAIL_BOLTS -> {
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_FIREBALL, bx, 26f, -640f * spd, 0f, 16f, life = 3.2f, tint = Color(0xFF2CE6FF)))
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_FIREBALL, bx + 180f, 92f, -620f * spd, -18f, 16f, life = 3.4f, tint = Color(0xFF2CE6FF)))
+            }
+            BossAttack.SPINO_ABYSS_ORB -> {
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_ORB_PARRY, bx, 50f, -540f * spd, 0f, 25f, life = 4f, tint = ParryType.CYAN_COUNTER.color, parryType = ParryType.CYAN_COUNTER))
+            }
+            BossAttack.SPINO_HYDRO_BEAM -> {
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.LASER_GATE, bx + 15f, 50f, 128f, 38f))
+            }
+
+            // CARNO_INFERNO
+            BossAttack.CARNO_BULL_RUSH -> {
+                shakeIntensity = 13f
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.SHOCK_WAVE, bx, 0f, 58f, 56f))
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.CRACKED_ROCK, bx + 320f, 0f, 56f, 52f, destructible = true))
+            }
+            BossAttack.CARNO_EMBER_VOLLEY -> {
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_FIREBALL, bx, 24f, -650f * spd, 0f, 18f, life = 3.2f, tint = Color(0xFFFF882B)))
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_FIREBALL, bx + 260f, 24f, -650f * spd, 0f, 18f, life = 3.6f, tint = Color(0xFFFF4663)))
+            }
+            BossAttack.CARNO_CINDER_RAIN -> {
+                repeat(3) { i -> spawnTargetedAerialDrop(bx, i, 19f, Color(0xFFFF882B)) }
+            }
+            BossAttack.CARNO_GOLD_ORB -> {
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_ORB_PARRY, bx, 50f, -550f * spd, 0f, 25f, life = 4f, tint = ParryType.GOLD_BURST.color, parryType = ParryType.GOLD_BURST))
+            }
+
+            // ANKYLO_FORTRESS
+            BossAttack.ANKYLO_MACE_SLAM -> {
+                shakeIntensity = 15f
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.GROUND_CRACK, bx, 0f, 82f, 30f))
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.SHOCK_WAVE, bx + 300f, 0f, 56f, 56f))
+            }
+            BossAttack.ANKYLO_ARMOR_BOULDER -> {
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_FIREBALL, bx, 28f, -590f * spd, 0f, 22f, life = 3.5f, tint = Color(0xFFFFD84D)))
+            }
+            BossAttack.ANKYLO_SHELL_LASER -> {
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.SPIKE_ARCH, bx + 15f, 48f, 160f, 38f))
+            }
+            BossAttack.ANKYLO_VIOLET_ORB -> {
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_ORB_PARRY, bx, 52f, -520f * spd, 0f, 25f, life = 4f, tint = ParryType.VIOLET_SHARD.color, parryType = ParryType.VIOLET_SHARD))
+            }
+
+            // MECHA_ASTEROID
+            BossAttack.MECHA_ORBIT_BARRAGE -> {
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_ORB_PARRY, bx, 48f, -540f * spd, 0f, 24f, life = 4f, tint = ParryType.CYAN_COUNTER.color, parryType = ParryType.CYAN_COUNTER))
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_FIREBALL, bx + 220f, 24f, -640f * spd, 0f, 19f, life = 4f, tint = Color(0xFFB56BFF)))
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_ORB_PARRY, bx + 440f, 52f, -540f * spd, 0f, 24f, life = 4.2f, tint = ParryType.VIOLET_SHARD.color, parryType = ParryType.VIOLET_SHARD))
+            }
+            BossAttack.MECHA_METEOR_SHOWER -> {
+                repeat(3) { i -> spawnTargetedAerialDrop(bx, i, 22f, Color(0xFFFF6B2B)) }
+            }
+            BossAttack.MECHA_OMEGA_LASER -> {
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.LASER_GATE, bx + 10f, 50f, 134f, 38f))
+            }
+            BossAttack.MECHA_SUPERNOVA_RING -> {
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.BOSS_ORB_PARRY, bx, 50f, -560f * spd, 0f, 26f, life = 4f, tint = ParryType.GOLD_BURST.color, parryType = ParryType.GOLD_BURST))
+                obstacles.add(Obstacle(idSeq++, ObstacleKind.SHOCK_WAVE, bx + 280f, 0f, 58f, 58f))
+            }
+
             BossAttack.NONE -> Unit
         }
         b.pendingAttack = BossAttack.NONE
@@ -1659,8 +2016,11 @@ class GameEngine(
     private fun damageBoss(amount: Float, label: String? = null) {
         val b = boss ?: return
         if (b.isDying) return
-        val hunterMult = 1f + cardCount(CardId.BOSS_HUNTER) * 0.22f + (if (activeRelic == RelicId.HUNTER_FANG) 0.40f else 0f)
+        val hunterMult = 1f + cardCount(CardId.BOSS_HUNTER) * 0.22f +
+            (if (activeRelic == RelicId.HUNTER_FANG) 0.40f else 0f) +
+            (if (activeRelic == RelicId.FROST_STAR) 0.30f else 0f)
         val dinoBossMult = when (skin.id) {
+            DinoSkinId.GIGA -> 1.25f
             DinoSkinId.DRAKOBLOXXER -> 1.20f
             DinoSkinId.THERI_CLAW -> 1.15f
             else -> 1f
@@ -1742,17 +2102,27 @@ class GameEngine(
                 if (hearts < maxHearts) hearts++ else vampAmber += 25
             }
         }
-        val bossAmber = (35 + bossesDefeated * 18) + hunterBonus + vampAmber
+        val bossAmber = (35 + bossesDefeated * 18) + hunterBonus + vampAmber + (if (skin.id == DinoSkinId.REXI) 12 else 0)
         addAmberValue(bossAmber)
         scoreFloat += 1500f * bossesDefeated * difficulty.scoreMultiplier
-        addFury(40f)
+        addFury(if (skin.id == DinoSkinId.REXI) 52f else 40f)
+        if (mode == GameMode.CHRISTMAS_BLITZ || ChristmasEvent.isActive()) {
+            val bonusStars = if (skin.id == DinoSkinId.RENO_CERATOPS || activeRelic == RelicId.SLED_BELL_CORE) 2 else 1
+            christmasStarsEarned += bonusStars
+        }
         obstacles.forEach { it.dead = true }
         projectiles.forEach { it.dead = true }
         obstacles.clear()
         projectiles.clear()
 
-        val allBiomes = Biome.entries
-        biome = allBiomes[bossesDefeated % allBiomes.size]
+        if (mode == GameMode.CHRISTMAS_BLITZ) {
+            biome = Biome.CHRISTMAS_SNOW
+        } else if (mode == GameMode.FUTURE_3042) {
+            biome = Biome.FUTURE_NEON
+        } else {
+            val normalBiomes = listOf(Biome.FOREST, Biome.DESERT, Biome.QUAKE, Biome.JUNGLE, Biome.VOLCANO, Biome.GLACIER, Biome.COSMIC)
+            biome = normalBiomes[bossesDefeated % normalBiomes.size]
+        }
         val vampTag = if (vampireStacks > 0 && vampAmber == 0) " • +$vampireStacks❤" else ""
         spawnFloatingText(dinoX + 60f, 175f, "+$bossAmber ÂMBAR$vampTag • ${biome.label}", Color(0xFFFFC93C), 1.2f)
         triggerCardDraft()
@@ -1791,12 +2161,13 @@ class GameEngine(
     private fun updateObstacles(dt: Float, effSpeed: Float) {
         val dinoBox = currentDinoBox()
 
-        // First detect if player is safely sheltered beneath any SHELTER_ARCH while ducking!
+        val isAnkyloLowGlobal = mode != GameMode.CLASSIC && skin.id == DinoSkinId.ANKYLO_IRON
+        // First detect if player is safely sheltered beneath any SHELTER_ARCH while ducking (or Ankylo low profile)!
         isSheltered = false
         obstacles.forEach { obs ->
             if (!obs.dead && obs.kind == ObstacleKind.SHELTER_ARCH) {
                 val under = dinoBox.right > obs.x + 10f && dinoBox.left < obs.x + obs.width - 10f
-                if (under && isDucking) {
+                if (under && (isDucking || (isAnkyloLowGlobal && dinoY <= 8f))) {
                     isSheltered = true
                     if (cardCount(CardId.SHELTER_BUNKER) > 0) addFury(18f * dt)
                 }
@@ -1811,8 +2182,8 @@ class GameEngine(
             if (obs.dead) continue
 
             if (obs.kind == ObstacleKind.STORM_ROCK) {
-                // Fast horizontal sandstone gust during Tempestade de Pedras!
-                obs.x -= effSpeed * 1.24f * dt
+                // Fast horizontal sandstone gust during Tempestade de Pedras (even while player waits inside shelter!)
+                obs.x -= max(effSpeed, currentSpeed) * 1.24f * dt
                 // Safe shatter if hits a shelter roof while player is crouched beneath!
                 val hitsShelterRoof = obstacles.any { sh ->
                     !sh.dead && sh.kind == ObstacleKind.SHELTER_ARCH &&
@@ -2084,21 +2455,49 @@ class GameEngine(
 
     private fun reflectOrb(p: Projectile) {
         val parryBonus = cardCount(CardId.EXPLOSIVE_PARRY)
+        val pType = p.parryType
         p.dead = true
         runParries++
         addCombo(3, 3.8f)
-        addFury(18f + parryBonus * 14f)
+        val extraFury = if (pType == ParryType.GOLD_BURST) 28f else 18f
+        addFury(extraFury + parryBonus * 14f)
         hitstopTimer = 0.055f
         shakeIntensity = 12f
         sound.playParry()
-        addShockwaveSafe(Shockwave(p.x, p.y, 10f, 120f, Color(0xFF2CE6FF), 0.3f, 0.3f))
-        burstParticles(p.x, p.y, 14, Color(0xFF2CE6FF), 340f)
-        spawnFloatingText(p.x, p.y + 42f, "PARRY!!", Color(0xFF2CE6FF), 1.35f)
+        addShockwaveSafe(Shockwave(p.x, p.y, 10f, 145f, pType.color, 0.34f, 0.34f))
+        burstParticles(p.x, p.y, 14, pType.color, 340f)
+        spawnFloatingText(p.x, p.y + 42f, "${pType.label}!!", pType.color, 1.35f)
 
         val b = boss
         val targetVy = if (b != null) (b.y + 90f - p.y) * 1.4f else 0f
-        val dmg = (24f + parryBonus * 16f) * damageMultiplier()
-        addProjectileSafe(Projectile(idSeq++, ProjectileKind.PLAYER_BOLT, p.x + 12f, p.y, 1080f, targetVy, 24f, dmg, life = 1.8f))
+        val baseDmg = when (pType) {
+            ParryType.CYAN_COUNTER -> 28f
+            ParryType.GOLD_BURST -> 24f
+            ParryType.VIOLET_SHARD -> 18f
+        }
+        val dmg = (baseDmg + parryBonus * 16f) * damageMultiplier()
+        addProjectileSafe(Projectile(idSeq++, ProjectileKind.PLAYER_BOLT, p.x + 12f, p.y, 1080f, targetVy, 24f, dmg, life = 1.8f, tint = pType.color))
+
+        when (pType) {
+            ParryType.CYAN_COUNTER -> {
+                if (b != null) b.staggerTimer = max(b.staggerTimer, 0.72f)
+            }
+            ParryType.GOLD_BURST -> {
+                addAmberValue(8)
+                obstacles.forEach { if (!it.dead && it.kind != ObstacleKind.SHELTER_ARCH && abs(it.x - p.x) < 220f) onObstacleSmashed(it) }
+            }
+            ParryType.VIOLET_SHARD -> {
+                dashCooldownTimer *= 0.45f
+                repeat(2) { i ->
+                    addProjectileSafe(Projectile(idSeq++, ProjectileKind.PLAYER_BOLT, p.x + 10f, p.y + (i - 0.5f) * 44f, 1060f, (i - 0.5f) * 140f, 15f, dmg * 0.55f, life = 1.6f, tint = pType.color))
+                }
+            }
+        }
+
+        if (skin.id == DinoSkinId.KENTO) {
+            // Kento passive counter-spikes
+            addProjectileSafe(Projectile(idSeq++, ProjectileKind.PLAYER_BOLT, dinoX + 50f, dinoY + 42f, 1020f, 45f, 14f, 14f * damageMultiplier(), life = 1.5f, tint = Color(0xFFFFB830)))
+        }
 
         if (cardCount(CardId.STORM_PARRY) > 0) {
             dashCooldownTimer = 0f
@@ -2106,7 +2505,7 @@ class GameEngine(
                 addProjectileSafe(Projectile(idSeq++, ProjectileKind.PLAYER_BOLT, p.x + 10f, p.y + (i - 0.5f) * 44f, 1040f, 0f, 16f, dmg * 0.6f, life = 1.6f))
             }
         }
-        if (b != null && parryBonus > 0) b.staggerTimer = 0.65f
+        if (b != null && parryBonus > 0) b.staggerTimer = max(b.staggerTimer, 0.65f)
     }
 
     private fun updatePickups(dt: Float, effSpeed: Float) {
@@ -2151,6 +2550,14 @@ class GameEngine(
                         }
                         sound.playAmber(10)
                     }
+                    PickupKind.CHRISTMAS_STAR -> {
+                        christmasStarsEarned += pk.value
+                        addAmberValue(pk.value * 4)
+                        addFury(10f)
+                        sound.playAchievement()
+                        burstParticles(pk.x, pk.y, 10, Color(0xFFFFE56B), 240f)
+                        spawnFloatingText(pk.x, pk.y + 34f, "+${pk.value} ★ NATAL", Color(0xFFFFE56B), 1.15f)
+                    }
                     else -> {
                         addAmberValue(pk.value)
                         addCombo(0, 2.2f)
@@ -2176,6 +2583,11 @@ class GameEngine(
             sound.playShieldBreak()
             addShockwaveSafe(Shockwave(dinoX + 25f, dinoY + 35f, 12f, 180f, Color(0xFF2CE6FF), 0.35f, 0.35f))
             spawnFloatingText(dinoX, dinoY + 95f, "ESCUDO QUEBROU!", Color(0xFF2CE6FF), 1.15f)
+            if (skin.id == DinoSkinId.KENTO) {
+                repeat(2) { i ->
+                    addProjectileSafe(Projectile(idSeq++, ProjectileKind.PLAYER_BOLT, dinoX + 46f, dinoY + 26f + i * 24f, 1040f, 0f, 14f, 16f * damageMultiplier(), life = 1.4f, tint = Color(0xFFFFB830)))
+                }
+            }
             return
         }
 
@@ -2231,7 +2643,11 @@ class GameEngine(
             else -> 1f
         }
         val masteryMult = 1f + (masteredPerk?.amberBonus ?: 0f)
-        val relicAmberMult = if (activeRelic == RelicId.AMBER_HEART) 1.20f else 1f
+        val relicAmberMult = when (activeRelic) {
+            RelicId.AMBER_HEART -> 1.20f
+            RelicId.SLED_BELL_CORE -> 1.35f
+            else -> 1f
+        }
         val upgradeMult = 1f + (saveSnapshot.upgradeLevels[UpgradeId.AMBER_FORTUNE] ?: 0) * 0.20f
         val gain = max(1, (base * difficulty.amberMultiplier * (1f + skin.amberBonus) * cardMult * greedMult * eclipseMult * modeAmberMult * masteryMult * relicAmberMult * upgradeMult).toInt())
         amberEarned += gain
@@ -2249,21 +2665,133 @@ class GameEngine(
         if (isOverdrive) return
         val frenzyMult = if (combo >= 10 && cardCount(CardId.COMBO_FRENZY) > 0) 0.20f * cardCount(CardId.COMBO_FRENZY) else 0f
         val relicFuryMult = if (activeRelic == RelicId.HUNTER_FANG) 0.30f else 0f
-        val mult = 1f + cardCount(CardId.ETERNAL_FURY) * 0.25f + (saveSnapshot.upgradeLevels[UpgradeId.FURY_IGNITION] ?: 0) * 0.16f + frenzyMult + relicFuryMult
+        val dinoFuryMult = if (skin.id == DinoSkinId.DIMETRO) 0.22f else 0f
+        val mult = 1f + cardCount(CardId.ETERNAL_FURY) * 0.25f + (saveSnapshot.upgradeLevels[UpgradeId.FURY_IGNITION] ?: 0) * 0.16f + frenzyMult + relicFuryMult + dinoFuryMult
         fury = (fury + base * mult).coerceAtMost(100f)
         if (fury >= 100f) activateOverdrive()
     }
 
     private fun activateOverdrive() {
+        val ability = DinoAbilities.get(skin.id)
         isOverdrive = true
         overdriveTimer = overdriveDuration()
+        activeFuryTitle = ability.furyTitle
         fury = 100f
-        screenFlashAlpha = 0.35f
-        screenFlashColor = Color(0xFFFFB830)
-        shakeIntensity = 12f
+        screenFlashAlpha = 0.38f
+        screenFlashColor = skin.accent
+        shakeIntensity = 13f
         sound.playOverdrive()
-        addShockwaveSafe(Shockwave(dinoX + 25f, dinoY + 40f, 10f, 260f, Color(0xFFFFB830), 0.38f, 0.38f))
-        spawnFloatingText(dinoX + 10f, dinoY + 115f, "MODO FÚRIA!", Color(0xFFFFC93C), 1.35f)
+        addShockwaveSafe(Shockwave(dinoX + 25f, dinoY + 40f, 12f, 280f, skin.accent, 0.4f, 0.4f))
+        spawnFloatingText(dinoX + 10f, dinoY + 118f, "${ability.furyTitle.uppercase()}!", skin.accent, 1.35f)
+
+        // Unique 100% Fury Skill per Dinosaur
+        when (skin.id) {
+            DinoSkinId.REXI -> {
+                projectiles.filter { it.kind == ProjectileKind.BOSS_FIREBALL }.forEach { it.dead = true }
+                repeat(3) { i ->
+                    addProjectileSafe(Projectile(idSeq++, ProjectileKind.PLAYER_BOLT, dinoX + 54f, dinoY + 28f + i * 24f, 1020f, (i - 1) * 40f, 18f, 16f * damageMultiplier(), life = 1.6f, tint = Color(0xFFFFD84D)))
+                }
+            }
+            DinoSkinId.DRAKOBLOXXER -> {
+                repeat(5) { i ->
+                    addProjectileSafe(Projectile(idSeq++, ProjectileKind.PLAYER_BOLT, dinoX + 54f, dinoY + 34f, 960f, (i - 2) * 90f, 15f, 11f * damageMultiplier(), life = 1.6f, tint = Color(0xFFFF4663)))
+                }
+            }
+            DinoSkinId.VELOCE -> {
+                dashCooldownTimer = 0f
+                repeat(2) { i ->
+                    addProjectileSafe(Projectile(idSeq++, ProjectileKind.PLAYER_BOLT, dinoX + 52f, dinoY + 26f + i * 28f, 1120f, 0f, 15f, 15f * damageMultiplier(), life = 1.5f, tint = Color(0xFF2CE6FF)))
+                }
+            }
+            DinoSkinId.TRICERA_STEEL -> {
+                shieldReady = true
+                obstacles.forEach { if (!it.dead && it.kind != ObstacleKind.SHELTER_ARCH && it.x > dinoX) onObstacleSmashed(it) }
+            }
+            DinoSkinId.BRACHI -> {
+                if (hearts < maxHearts) {
+                    hearts++
+                    spawnFloatingText(dinoX, dinoY + 145f, "+1 VIDA!", Color(0xFF2CE58B), 1.2f)
+                } else {
+                    addAmberValue(25)
+                    spawnFloatingText(dinoX, dinoY + 145f, "+25 ÂMBAR!", Color(0xFFFFC93C), 1.2f)
+                }
+                shieldReady = true
+            }
+            DinoSkinId.STEGO_SOLAR -> {
+                repeat(4) { i ->
+                    addProjectileSafe(Projectile(idSeq++, ProjectileKind.FIRE_EMBER, dinoX + 40f + i * 16f, dinoY + 55f + i * 18f, 920f, (i - 1.5f) * 70f, 16f, 14f * damageMultiplier(), life = 1.7f, tint = Color(0xFFFF8C2B)))
+                }
+            }
+            DinoSkinId.SPINO_THUNDER -> {
+                spinoAutoParryTimer = 6.0f
+                addShockwaveSafe(Shockwave(dinoX + 25f, dinoY + 40f, 20f, 360f, Color(0xFF39F0FF), 0.45f, 0.45f))
+            }
+            DinoSkinId.ANKYLO_IRON -> {
+                shieldReady = true
+                addShockwaveSafe(Shockwave(dinoX + 35f, dinoY + 30f, 20f, 380f, Color(0xFFFFB830), 0.45f, 0.45f))
+                boss?.let { damageBoss(32f * damageMultiplier(), "MARRETA!") }
+            }
+            DinoSkinId.PARA_ECHO -> {
+                repeat(8) { i ->
+                    addPickupSafe(Pickup(idSeq++, PickupKind.BIG_AMBER, dinoX + 220f + i * 62f, 52f + (i % 3) * 44f, 3, bobPhase = i * 0.4f))
+                }
+            }
+            DinoSkinId.CARNO_BLAZE -> {
+                addCombo(4, 4.0f)
+                repeat(4) { i ->
+                    addProjectileSafe(Projectile(idSeq++, ProjectileKind.FIRE_EMBER, dinoX + 55f + i * 28f, dinoY + 32f, 1020f, 0f, 18f, 13f * damageMultiplier(), life = 1.6f, tint = Color(0xFFFF6B2B)))
+                }
+            }
+            DinoSkinId.THERI_CLAW -> {
+                repeat(4) { i ->
+                    addProjectileSafe(Projectile(idSeq++, ProjectileKind.PLAYER_BOLT, dinoX + 58f, dinoY + 24f + i * 16f, 1060f, (i - 1.5f) * 65f, 17f, 14f * damageMultiplier(), life = 1.6f, tint = Color(0xFFFF4663)))
+                }
+            }
+            DinoSkinId.PACHY_RAM -> {
+                addProjectileSafe(Projectile(idSeq++, ProjectileKind.PLAYER_BOLT, dinoX + 54f, dinoY + 40f, 1000f, 0f, 26f, 34f * damageMultiplier(), life = 1.7f, tint = Color(0xFF2CE6FF)))
+            }
+            DinoSkinId.ASTRO -> {
+                repeat(3) { i ->
+                    addProjectileSafe(Projectile(idSeq++, ProjectileKind.PLAYER_COMET, WORLD_WIDTH * (0.45f + i * 0.14f), 490f + i * 35f, 240f, -720f, 22f, 20f * damageMultiplier(), life = 2.4f, tint = Color(0xFFB56BFF)))
+                }
+            }
+            DinoSkinId.DILO -> {
+                repeat(5) { i ->
+                    addProjectileSafe(Projectile(idSeq++, ProjectileKind.PLAYER_BOLT, dinoX + 52f, dinoY + 36f, 950f, (i - 2) * 85f, 13f, 11f * damageMultiplier(), life = 1.6f, tint = Color(0xFF9BFF38)))
+                }
+            }
+            DinoSkinId.DIMETRO -> {
+                projectiles.filter { it.kind == ProjectileKind.BOSS_FIREBALL }.forEach { it.dead = true }
+                repeat(3) { i ->
+                    addProjectileSafe(Projectile(idSeq++, ProjectileKind.FIRE_EMBER, dinoX + 50f, dinoY + 30f + i * 20f, 920f, 0f, 16f, 14f * damageMultiplier(), life = 1.6f, tint = Color(0xFFFFA038)))
+                }
+            }
+            DinoSkinId.KENTO -> {
+                repeat(5) { i ->
+                    addProjectileSafe(Projectile(idSeq++, ProjectileKind.PLAYER_BOLT, dinoX + 48f, dinoY + 34f, 1040f, (i - 2) * 75f, 14f, 12f * damageMultiplier(), life = 1.6f, tint = Color(0xFFFFB830)))
+                }
+            }
+            DinoSkinId.GIGA -> {
+                obstacles.forEach { if (!it.dead && it.kind != ObstacleKind.SHELTER_ARCH) onObstacleSmashed(it) }
+                repeat(4) { i ->
+                    addProjectileSafe(Projectile(idSeq++, ProjectileKind.PLAYER_BOLT, dinoX + 60f, dinoY + 26f + i * 20f, 1050f, 0f, 18f, 16f * damageMultiplier(), life = 1.6f, tint = Color(0xFFFF4663)))
+                }
+            }
+            DinoSkinId.RENO_CERATOPS -> {
+                repeat(4) { i ->
+                    addProjectileSafe(Projectile(idSeq++, ProjectileKind.PLAYER_BOLT, dinoX + 52f, dinoY + 34f, 960f, (i - 1.5f) * 80f, 17f, 14f * damageMultiplier(), life = 1.6f, tint = Color(0xFFFFD84D)))
+                }
+                addPickupSafe(Pickup(idSeq++, PickupKind.CHRISTMAS_STAR, dinoX + 260f, 95f, 2))
+                addAmberValue(15)
+            }
+            DinoSkinId.FROST_REX -> {
+                shieldReady = true
+                projectiles.filter { it.kind == ProjectileKind.BOSS_FIREBALL }.forEach { it.dead = true }
+                repeat(4) { i ->
+                    addProjectileSafe(Projectile(idSeq++, ProjectileKind.PLAYER_BOLT, dinoX + 56f, dinoY + 26f + i * 20f, 990f, (i - 1.5f) * 60f, 17f, 14f * damageMultiplier(), life = 1.7f, tint = Color(0xFF9AF5FF)))
+                }
+            }
+        }
 
         if (cardCount(CardId.CATACLYSM_NOVA) > 0) {
             obstacles.forEach { if (!it.dead && it.kind != ObstacleKind.SHELTER_ARCH) onObstacleSmashed(it) }
@@ -2274,7 +2802,7 @@ class GameEngine(
     private fun overdriveDuration(): Float = 5.0f + cardCount(CardId.ETERNAL_FURY) * 1.5f
 
     private fun computeDashCooldown(): Float {
-        if (mode == GameMode.ONE_HIT_DASH) return 0.55f
+        if (mode == GameMode.ONE_HIT_DASH || mode == GameMode.DASH_SURGE) return 0.55f
         val wind = cardCount(CardId.WIND_BOOTS)
         val engine = saveSnapshot.upgradeLevels[UpgradeId.DASH_ENGINE] ?: 0
         val masteryDash = masteredPerk?.dashBonus ?: 0f
@@ -2282,6 +2810,7 @@ class GameEngine(
         repeat(wind) { cd *= 0.78f }
         cd *= (1f - engine * 0.09f)
         if (activeRelic == RelicId.STORM_FEATHER) cd *= 0.78f
+        if (activeRelic == RelicId.SLED_BELL_CORE) cd *= 0.84f
         if (combo >= 10 && cardCount(CardId.COMBO_FRENZY) > 0) cd *= 0.75f
         if (isOverdrive) cd *= 0.55f
         return cd.coerceAtLeast(0.45f)
@@ -2423,6 +2952,7 @@ class GameEngine(
             score = scoreFloat.toInt(),
             distanceMeters = distanceFloat.toInt(),
             amberEarned = amberEarned,
+            christmasStarsEarned = christmasStarsEarned,
             combo = combo,
             maxCombo = maxCombo,
             hearts = hearts,
@@ -2431,6 +2961,7 @@ class GameEngine(
             shieldRechargeProgress = if (shieldCards > 0 && !shieldReady) (shieldRechargeTimer / shieldRechargeMax).coerceIn(0f, 1f) else 0f,
             furyProgress = (fury / 100f).coerceIn(0f, 1f),
             isOverdrive = isOverdrive,
+            activeFuryTitle = if (isOverdrive) activeFuryTitle else "",
             dashCooldownProgress = dashProg,
             dashCooldownSeconds = dashCooldownTimer.coerceAtLeast(0f),
             dashCharges = dashCount,
@@ -2461,6 +2992,9 @@ class GameEngine(
             eventTimeRemaining = eventTimeRemaining,
             eventDuration = activeEvent.durationSec.coerceAtLeast(1f),
             isSheltered = isSheltered,
+            shelterWaitRemaining = shelterWaitRemaining,
+            shelterWaitDuration = SHELTER_WAIT_DURATION,
+            eventsSurvived = eventsSurvived,
             tutorialStep = tutorialStep,
             activeCardsCount = activeCards.values.sum(),
             modeTimeRemainingSec = modeTimeRemainingSec,
@@ -2469,6 +3003,7 @@ class GameEngine(
             bossKillsThisRun = bossKillsThisRun.toMap(),
             runSlams = runSlams,
             equippedRelic = activeRelic,
+            secretTimeMachineTriggered = secretEndingTriggered,
             frameTick = frameTick,
         )
     }

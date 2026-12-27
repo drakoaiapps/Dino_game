@@ -254,11 +254,12 @@ fun DigScreen(
                             Spacer(Modifier.height(8.dp))
                             Text("ESCAVAÇÃO BLOQUEADA", style = MaterialTheme.typography.headlineSmall, color = CreamText)
                             Spacer(Modifier.height(6.dp))
+                            val regularOwned = GameCatalog.regularSkins.count { it.id in saveData.unlockedSkins }
                             Text(
                                 "Complete a pesquisa secreta da Shelly:\n" +
-                                    "• Dinos: ${saveData.unlockedSkins.size}/${GameCatalog.skins.size}\n" +
-                                    "• Clássico: ${saveData.classicMaxDistance}m / 1.000.000m\n" +
-                                    "• Dificuldade: ${saveData.maxDistance}m / 1.000.000m",
+                                    "• Dinos regulares: $regularOwned/${GameCatalog.regularSkins.size}\n" +
+                                    "• Clássico: ${saveData.classicBestScore} / 1.000.000 pts\n" +
+                                    "• Caos: ${saveData.bestScore} / 1.000.000 pts",
                                 style = MaterialTheme.typography.bodyMedium,
                                 color = MutedSand,
                                 textAlign = TextAlign.Center,
@@ -618,7 +619,7 @@ fun DigScreen(
                         quote = if (saveData.digUnlocked) {
                             "Volte a cada 1 hora! Tem fósseis, skins exclusivas e cartas secretas do futuro!"
                         } else {
-                            "Libere todos os 13 dinos e corra 1.000.000m no Clássico e Dificuldade!"
+                            "Libere os ${GameCatalog.regularSkins.size} dinos regulares e faça 1.000.000 pts no Clássico e no Caos!"
                         },
                         label = "SHELLY • MUSEU DO FUTURO",
                         avatarSize = 48.dp,

@@ -10,7 +10,10 @@ enum class AppScreen {
     DINOS,
     MISSIONS,
     DIG,
+    STORY_INTRO,
     STORY_ENDING,
+    FUTURE_SECRET_ENDING,
+    NOTEBOOK,
     TROPHIES,
 }
 
@@ -20,6 +23,11 @@ enum class GameMode(val label: String, val shortLabel: String, val subtitle: Str
     AMBER_RUSH("CORRIDA DO OURO", "OURO 1x/D", "45s • 1x por dia • Âmbar reduzido", Color(0xFFFFC93C)),
     BOSS_GAUNTLET("ARENA DE CHEFES", "ARENA", "Chefes seguidos + 2 cartas", Color(0xFFFF4663)),
     ONE_HIT_DASH("MODO INSTINTO", "INSTINTO", "1 vida • Dash 0.55s • 3x pts", Color(0xFFB56BFF)),
+    DASH_SURGE("MODO TURBO", "TURBO", "Dash rápido • Quebre tudo!", Color(0xFF2CE58B)),
+    STORM_SURVIVAL("MODO TEMPESTADE", "TEMPESTADE", "Eventos seguidos • Use abrigos!", Color(0xFF53A8FF)),
+    HIGH_JUMP("SALTO AÉREO", "AÉREO", "Gravidade leve +3 pulos no ar", Color(0xFFFFD84D)),
+    CHRISTMAS_BLITZ("NATAL PRÉ-HISTÓRICO", "NATAL", "Dezembro • Neve & Estrelas de Natal", Color(0xFFFF4663)),
+    FUTURE_3042("FUTURO 3042", "FUTURO 3042", "Portal da Shelly • Tecnologia Crono", Color(0xFF38F8FF)),
 }
 
 enum class GamePhase {
@@ -188,6 +196,32 @@ enum class Biome(
         groundAccent = Color(0xFF2CE6FF),
         isDark = true,
     ),
+    CHRISTMAS_SNOW(
+        label = "VALE NEVADO NATALINO",
+        skyTop = Color(0xFF0B2239),
+        skyMid = Color(0xFF184A6E),
+        skyBottom = Color(0xFF7FD2F0),
+        sunColor = Color(0xFFFFE680),
+        farMountain = Color(0xFF1E4E72),
+        nearMountain = Color(0xFF12344D),
+        groundTop = Color(0xFFE6FAFF),
+        groundBody = Color(0xFF275473),
+        groundAccent = Color(0xFFFF4663),
+        isDark = true,
+    ),
+    FUTURE_NEON(
+        label = "METRÓPOLE 3042",
+        skyTop = Color(0xFF050A1F),
+        skyMid = Color(0xFF11235E),
+        skyBottom = Color(0xFF1A5A8C),
+        sunColor = Color(0xFF38F8FF),
+        farMountain = Color(0xFF0F2654),
+        nearMountain = Color(0xFF0A1638),
+        groundTop = Color(0xFF2CE6FF),
+        groundBody = Color(0xFF0C142B),
+        groundAccent = Color(0xFFFF46D4),
+        isDark = true,
+    ),
 }
 
 enum class CardRarity(
@@ -260,12 +294,10 @@ enum class CardId {
     GREED_ECLIPSE,
     IRON_SCALES,
     CATACLYSM_NOVA,
-    // 4 Secret Cards unlocked via Shelly's Fossil Dig Minigame!
     SHELLY_CHRONO,
     FOSSIL_ECHO,
     FUTURE_SHIELD,
     QUANTUM_DASH,
-    // 6 Expansão Jurássica Mega Cards!
     VAMPIRE_FANG,
     COMBO_FRENZY,
     DOUBLE_CRIT,
@@ -298,6 +330,12 @@ enum class DinoBodyShape {
     THERIZINOSAURUS,
     PACHYCEPHALOSAURUS,
     ALLOSAURUS,
+    DILOPHOSAURUS,
+    DIMETRODON,
+    KENTROSAURUS,
+    GIGANOTOSAURUS,
+    WINTER_CERATOPS,
+    FROST_REX,
 }
 
 enum class DinoSkinId {
@@ -314,6 +352,12 @@ enum class DinoSkinId {
     THERI_CLAW,
     PACHY_RAM,
     ASTRO,
+    DILO,
+    DIMETRO,
+    KENTO,
+    GIGA,
+    RENO_CERATOPS,
+    FROST_REX,
 }
 
 data class DinoSkin(
@@ -323,6 +367,8 @@ data class DinoSkin(
     val title: String,
     val perkLabel: String,
     val cost: Int,
+    val christmasCost: Int = 0,
+    val isChristmasExclusive: Boolean = false,
     val primary: Color,
     val secondary: Color,
     val belly: Color,
@@ -357,7 +403,10 @@ data class CharacterSkinDef(
     val themeTag: String,
     val subtitle: String,
     val cost: Int,
-    val digOnly: Boolean,
+    val christmasCost: Int = 0,
+    val digOnly: Boolean = false,
+    val christmasOnly: Boolean = false,
+    val secretFutureOnly: Boolean = false,
     val primaryOverride: Color?,
     val secondaryOverride: Color?,
     val bellyOverride: Color?,
@@ -453,6 +502,7 @@ data class MissionDef(
 
 data class PlayerSaveData(
     val amber: Int = 0,
+    val christmasStars: Int = 0,
     val bestScore: Int = 0,
     val bestScoreNormal: Int = 0,
     val bestScoreHard: Int = 0,
@@ -462,18 +512,20 @@ data class PlayerSaveData(
     val amberRushBest: Int = 0,
     val gauntletBestBosses: Int = 0,
     val instinctBestScore: Int = 0,
+    val turboBestScore: Int = 0,
+    val stormBestEvents: Int = 0,
+    val skyBestScore: Int = 0,
+    val christmasBestScore: Int = 0,
+    val futureBestScore: Int = 0,
     val maxDistance: Int = 0,
     val totalBossesDefeated: Int = 0,
     val totalRuns: Int = 0,
     val unlockedSkins: Set<DinoSkinId> = setOf(DinoSkinId.REXI),
     val selectedSkin: DinoSkinId = DinoSkinId.REXI,
-    // Legacy shared skins kept strictly for smooth migration of older saves
     val unlockedVisualSkins: Set<VisualSkinId> = setOf(VisualSkinId.ORIGINAL),
     val selectedVisualSkin: VisualSkinId = VisualSkinId.ORIGINAL,
-    // Per-character skins (each dinosaur owns its own unique skins!)
     val unlockedCharacterSkins: Map<DinoSkinId, Set<String>> = emptyMap(),
     val selectedCharacterSkin: Map<DinoSkinId, String> = emptyMap(),
-    // Character Mastery (unlocked after completing Shelly's future ending!)
     val masteryProgress: Map<DinoSkinId, Map<MasteryMetric, Int>> = emptyMap(),
     val masteredDinos: Set<DinoSkinId> = emptySet(),
     val upgradeLevels: Map<UpgradeId, Int> = emptyMap(),
@@ -483,14 +535,14 @@ data class PlayerSaveData(
     val soundEnabled: Boolean = true,
     val hapticsEnabled: Boolean = true,
     val tutorialCompleted: Boolean = false,
-    // Shelly's Future Story & Fossil Dig Minigame state
+    val introStorySeen: Boolean = false,
     val storyEndingSeen: Boolean = false,
+    val secretMillionMetersReached: Boolean = false,
     val digUnlocked: Boolean = false,
     val fossilCoins: Int = 0,
     val nextDigAvailableMs: Long = 0L,
     val collectedFossils: Set<String> = emptySet(),
     val totalDigs: Int = 0,
-    // Relics, Daily Streak, Boss Bestiary & Achievements
     val unlockedRelics: Set<RelicId> = setOf(RelicId.NONE),
     val equippedRelic: RelicId = RelicId.NONE,
     val lastDailyClaimDay: Int = 0,
@@ -503,14 +555,23 @@ data class PlayerSaveData(
     val claimedAchievements: Set<String> = emptySet(),
     val lastAmberRushDay: Int = 0,
 ) {
-    fun allDinosUnlocked(): Boolean = GameCatalog.skins.all { it.id in unlockedSkins }
+    fun allRegularDinosUnlocked(): Boolean =
+        GameCatalog.regularSkins.all { it.id in unlockedSkins }
+
+    fun allDinosUnlocked(): Boolean = allRegularDinosUnlocked()
+
     fun canTriggerShellyEnding(): Boolean =
-        allDinosUnlocked() && classicMaxDistance >= GameCatalog.ENDING_TARGET_METERS && maxDistance >= GameCatalog.ENDING_TARGET_METERS
+        allRegularDinosUnlocked() &&
+            classicBestScore >= GameCatalog.ENDING_TARGET_SCORE &&
+            bestScore >= GameCatalog.ENDING_TARGET_SCORE
+
     fun canPlayAmberRushToday(): Boolean = lastAmberRushDay != ProgressionCatalog.todayKey()
+
     fun isCharacterSkinUnlocked(dinoId: DinoSkinId, skinId: String): Boolean {
         if (skinId.endsWith("_original")) return true
         return skinId in (unlockedCharacterSkins[dinoId] ?: emptySet())
     }
+
     fun activeCharacterSkinId(dinoId: DinoSkinId): String =
         selectedCharacterSkin[dinoId] ?: "${dinoId.name.lowercase()}_original"
 }
@@ -523,12 +584,12 @@ enum class WorldEventType(
     NONE("", "", 0f),
     EARTHQUAKE(
         title = "TERREMOTO!",
-        instruction = "Pule rachaduras ou abaixe no ABRIGO!",
+        instruction = "Entre no ABRIGO e aguarde passar!",
         durationSec = 10.5f,
     ),
     SANDSTORM_ROCKS(
         title = "TEMPESTADE DE PEDRAS!",
-        instruction = "Entre no ABRIGO e segure ↓ para se proteger!",
+        instruction = "Entre no ABRIGO e aguarde a tempestade passar!",
         durationSec = 10.5f,
     ),
     FOSSIL_STAMPEDE(
@@ -557,8 +618,14 @@ enum class TutorialStep(
     JUMP("PASSO 1/4", "TOQUE OU ↑", "Pule sobre o cacto!"),
     DUCK("PASSO 2/4", "↓ E SEGURE", "Fique agachado até passar o tronco!"),
     DASH("PASSO 3/4", "2x TOQUE OU →", "Quebre a muralha de árvores com DASH!"),
-    SHELTER("PASSO 4/4", "ABRIGO + ↓", "Segure ↓ sob a pedra na tempestade!"),
+    SHELTER("PASSO 4/4", "ABRIGO + ↓", "Aguarde sob o abrigo até o evento passar!"),
     DONE("PRONTO!", "BOA CAÇADA!", "+25 Âmbar de bônus!"),
+}
+
+enum class ParryType(val label: String, val color: Color) {
+    CYAN_COUNTER("PARRY CIANO", Color(0xFF36F2FF)),
+    GOLD_BURST("PARRY DOURADO", Color(0xFFFFD84D)),
+    VIOLET_SHARD("PARRY VIOLETA", Color(0xFFC56BFF)),
 }
 
 enum class BossType(
@@ -585,6 +652,14 @@ enum class BossType(
         baseHp = 165f,
         tier = 1,
     ),
+    DILO_TOXIC(
+        displayName = "DILO-ÁCIDO",
+        subtitle = "Veneno Fluorescente • Nv.1",
+        primaryColor = Color(0xFF1B4A2E),
+        accentColor = Color(0xFF9BFF38),
+        baseHp = 175f,
+        tier = 1,
+    ),
     TRICERA_BLITZ(
         displayName = "TRICERA-BLITZ",
         subtitle = "Colosso de Obsidiana • Nv.2",
@@ -598,7 +673,15 @@ enum class BossType(
         subtitle = "Rei dos Relâmpagos • Nv.2",
         primaryColor = Color(0xFF1E5D6D),
         accentColor = Color(0xFF39F0FF),
-        baseHp = 185f,
+        baseHp = 195f,
+        tier = 2,
+    ),
+    STEGO_PRISM(
+        displayName = "ESTEGO-PRISMA",
+        subtitle = "Placas Solares • Nv.2",
+        primaryColor = Color(0xFF4D2B7A),
+        accentColor = Color(0xFFFF59D6),
+        baseHp = 225f,
         tier = 2,
     ),
     DRAKOBLOXXER(
@@ -606,7 +689,7 @@ enum class BossType(
         subtitle = "Dragão Clássico de Blocos • Nv.3",
         primaryColor = Color(0xFFE02B2B),
         accentColor = Color(0xFFFFBE2E),
-        baseHp = 235f,
+        baseHp = 245f,
         tier = 3,
     ),
     MAMMOTH_COLOSSUS(
@@ -614,15 +697,39 @@ enum class BossType(
         subtitle = "Titã da Nevasca • Nv.3",
         primaryColor = Color(0xFF334A6B),
         accentColor = Color(0xFFA2ECFF),
+        baseHp = 270f,
+        tier = 3,
+    ),
+    SPINO_LEVIATHAN(
+        displayName = "ESPINO-ABISSAL",
+        subtitle = "Senhor das Marés • Nv.3",
+        primaryColor = Color(0xFF0E3E52),
+        accentColor = Color(0xFF2CE6FF),
         baseHp = 265f,
         tier = 3,
     ),
+    CARNO_INFERNO(
+        displayName = "CARNO-INFERNO",
+        subtitle = "Touro Vulcânico • Nv.4",
+        primaryColor = Color(0xFF5C1515),
+        accentColor = Color(0xFFFF882B),
+        baseHp = 295f,
+        tier = 4,
+    ),
+    ANKYLO_FORTRESS(
+        displayName = "ANQUILO-FORTALEZA",
+        subtitle = "Bastião Blindado • Nv.4",
+        primaryColor = Color(0xFF4A3D35),
+        accentColor = Color(0xFFFFD84D),
+        baseHp = 315f,
+        tier = 4,
+    ),
     MECHA_ASTEROID(
         displayName = "MECHA-ASTEROIDE",
-        subtitle = "Núcleo Solar • Nv.4",
+        subtitle = "Núcleo Solar 3042 • Nv.4",
         primaryColor = Color(0xFF291A52),
         accentColor = Color(0xFFFFC93C),
-        baseHp = 320f,
+        baseHp = 345f,
         tier = 4,
     ),
 }
@@ -681,12 +788,14 @@ data class Projectile(
     var dead: Boolean = false,
     var life: Float = 5f,
     val tint: Color? = null,
+    val parryType: ParryType = ParryType.CYAN_COUNTER,
 )
 
 enum class PickupKind {
     AMBER,
     BIG_AMBER,
     HEART,
+    CHRISTMAS_STAR,
 }
 
 data class Pickup(
@@ -762,19 +871,66 @@ data class BossState(
 
 enum class BossAttack {
     NONE,
-    FIREBALL_LOW,
-    BEAM_HIGH,
-    PARRY_ORB,
-    SHOCKWAVE_SLAM,
-    STAMPEDE_CHARGE,
-    DOUBLE_BARRAGE,
-    SHURIKEN_FAN,
-    DASH_SLASH,
-    BARREL_TOSS,
-    LIGHTNING_RAIN,
-    FIRE_VOLLEY,
-    ORBIT_BARRAGE,
-    METEOR_BARRAGE,
+    // REXO (4 exclusive)
+    REXO_MAGMA_BALL,
+    REXO_TAIL_SHOCK,
+    REXO_CYAN_ORB,
+    REXO_OPTIC_BEAM,
+    // VELOCI_NINJA (4 exclusive)
+    NINJA_SHURIKEN_FAN,
+    NINJA_SHADOW_SLASH,
+    NINJA_SMOKE_LEAP,
+    NINJA_CYAN_KUNAI,
+    // DILO_TOXIC (4 exclusive)
+    DILO_VENOM_LOB,
+    DILO_SPIT_STREAM,
+    DILO_GOLD_BILE_ORB,
+    DILO_TOXIC_WAVE,
+    // TRICERA_BLITZ (4 exclusive)
+    TRICERA_HORN_CHARGE,
+    TRICERA_BARREL_CATAPULT,
+    TRICERA_QUAKE_STOMP,
+    TRICERA_VIOLET_ORB,
+    // PTERO_STORM (4 exclusive)
+    PTERO_LIGHTNING_STRIKE,
+    PTERO_SONIC_SCREECH,
+    PTERO_WING_GUST,
+    PTERO_STORM_PARRY_ORB,
+    // STEGO_PRISM (4 exclusive)
+    STEGO_SOLAR_ARCH,
+    STEGO_PLATE_VOLLEY,
+    STEGO_GOLD_ORB,
+    STEGO_SPIKE_LINE,
+    // DRAKOBLOXXER (4 exclusive)
+    DRAKO_BLOCK_BREATH,
+    DRAKO_STUD_RAIN,
+    DRAKO_GOLD_CORE_ORB,
+    DRAKO_FLAME_SWEEP,
+    // MAMMOTH_COLOSSUS (4 exclusive)
+    MAMMOTH_GLACIAL_SLAM,
+    MAMMOTH_ICE_PILLAR,
+    MAMMOTH_BLIZZARD_GUST,
+    MAMMOTH_VIOLET_ORB,
+    // SPINO_LEVIATHAN (4 exclusive)
+    SPINO_TIDAL_WAVE,
+    SPINO_SAIL_BOLTS,
+    SPINO_ABYSS_ORB,
+    SPINO_HYDRO_BEAM,
+    // CARNO_INFERNO (4 exclusive)
+    CARNO_BULL_RUSH,
+    CARNO_EMBER_VOLLEY,
+    CARNO_CINDER_RAIN,
+    CARNO_GOLD_ORB,
+    // ANKYLO_FORTRESS (4 exclusive)
+    ANKYLO_MACE_SLAM,
+    ANKYLO_ARMOR_BOULDER,
+    ANKYLO_SHELL_LASER,
+    ANKYLO_VIOLET_ORB,
+    // MECHA_ASTEROID (4 exclusive)
+    MECHA_ORBIT_BARRAGE,
+    MECHA_METEOR_SHOWER,
+    MECHA_OMEGA_LASER,
+    MECHA_SUPERNOVA_RING,
 }
 
 data class GameHudState(
@@ -785,6 +941,7 @@ data class GameHudState(
     val score: Int = 0,
     val distanceMeters: Int = 0,
     val amberEarned: Int = 0,
+    val christmasStarsEarned: Int = 0,
     val combo: Int = 0,
     val maxCombo: Int = 0,
     val hearts: Int = 3,
@@ -793,6 +950,7 @@ data class GameHudState(
     val shieldRechargeProgress: Float = 0f,
     val furyProgress: Float = 0f,
     val isOverdrive: Boolean = false,
+    val activeFuryTitle: String = "",
     val dashCooldownProgress: Float = 1f,
     val dashCooldownSeconds: Float = 0f,
     val dashCharges: Int = 0,
@@ -823,6 +981,9 @@ data class GameHudState(
     val eventTimeRemaining: Float = 0f,
     val eventDuration: Float = 1f,
     val isSheltered: Boolean = false,
+    val shelterWaitRemaining: Float = 0f,
+    val shelterWaitDuration: Float = 2.2f,
+    val eventsSurvived: Int = 0,
     val tutorialStep: TutorialStep = TutorialStep.NONE,
     val activeCardsCount: Int = 0,
     val modeTimeRemainingSec: Float = 0f,
@@ -831,5 +992,6 @@ data class GameHudState(
     val bossKillsThisRun: Map<BossType, Int> = emptyMap(),
     val runSlams: Int = 0,
     val equippedRelic: RelicId = RelicId.NONE,
+    val secretTimeMachineTriggered: Boolean = false,
     val frameTick: Long = 0L,
 )

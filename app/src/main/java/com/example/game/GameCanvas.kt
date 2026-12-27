@@ -236,6 +236,7 @@ fun GameCanvas(
                     PickupKind.HEART -> drawHeartShape(scratchPath, px, py, 14f * scale)
                     PickupKind.BIG_AMBER -> drawAmberDiamond(scratchPath, px, py, 17f * scale, doubleRing = true)
                     PickupKind.AMBER -> drawAmberDiamond(scratchPath, px, py, 11f * scale, doubleRing = false)
+                    PickupKind.CHRISTMAS_STAR -> drawChristmasStar(scratchPath, px, py, 15f * scale, engine.runAnimTime)
                 }
             }
 
@@ -286,6 +287,7 @@ fun GameCanvas(
                 shield = engine.shieldReady,
                 crown = hasCrown || engine.isMasteredRun,
                 isMastered = engine.isMasteredRun,
+                santaHat = biome == Biome.CHRISTMAS_SNOW || engine.skin.isChristmasExclusive,
             )
 
             // Orbiting Bone Turret skull if card equipped
@@ -408,11 +410,15 @@ private fun DrawScope.drawObstacle(
                 Biome.VOLCANO -> Color(0xFF4F2B30)
                 Biome.GLACIER -> Color(0xFF5FA7CF)
                 Biome.COSMIC -> Color(0xFF4A3180)
+                Biome.CHRISTMAS_SNOW -> Color(0xFFD93848)
+                Biome.FUTURE_NEON -> Color(0xFF173A6E)
             }
             val bandCol = when (biome) {
                 Biome.VOLCANO -> SolarOrange
                 Biome.GLACIER -> Color(0xFFE0FAFF)
                 Biome.COSMIC -> CyanEnergy
+                Biome.CHRISTMAS_SNOW -> BrightGold
+                Biome.FUTURE_NEON -> Color(0xFF38F8FF)
                 else -> Color(0xFF2D252C)
             }
             val rowH = oh / 3f
@@ -523,6 +529,29 @@ private fun DrawScope.drawObstacle(
                     for (b in 0 until 4) {
                         val by = oyTop + oh * (0.18f + b * 0.20f)
                         drawLine(Color(0xFFB56BFF), Offset(ox + ow * 0.14f, by), Offset(ox + ow * 0.86f, by), 4.5f * scale)
+                    }
+                }
+                Biome.CHRISTMAS_SNOW -> {
+                    // Frosted Christmas Pine Tree Barrier with gift ribbons!
+                    drawRect(BarkDark, Offset(ox + ow * 0.36f, oyTop + oh * 0.55f), Size(ow * 0.28f, oh * 0.45f))
+                    path.reset()
+                    path.moveTo(ox, oyTop + oh * 0.72f)
+                    path.lineTo(ox + ow * 0.5f, oyTop)
+                    path.lineTo(ox + ow, oyTop + oh * 0.72f)
+                    path.close()
+                    drawPath(path, Color(0xFF146B46))
+                    drawPath(path, Color.White, style = Stroke(2.8f * scale))
+                    drawCircle(LavaRed, 5.5f * scale, Offset(ox + ow * 0.36f, oyTop + oh * 0.45f))
+                    drawCircle(BrightGold, 5.5f * scale, Offset(ox + ow * 0.62f, oyTop + oh * 0.54f))
+                    drawCircle(BrightGold, 7.5f * scale, Offset(ox + ow * 0.5f, oyTop + 3f * scale))
+                }
+                Biome.FUTURE_NEON -> {
+                    // 3042 Holographic Laser-Crate Barrier
+                    drawRoundRect(Color(0xFF0A1E47), Offset(ox + ow * 0.04f, oyTop + oh * 0.02f), Size(ow * 0.92f, oh * 0.98f), CornerRadius(8f * scale))
+                    drawRoundRect(Color(0xFFFF46D4), Offset(ox + ow * 0.04f, oyTop + oh * 0.02f), Size(ow * 0.92f, oh * 0.98f), CornerRadius(8f * scale), style = Stroke(3.2f * scale))
+                    for (b in 0 until 4) {
+                        val by = oyTop + oh * (0.18f + b * 0.20f)
+                        drawLine(Color(0xFF38F8FF), Offset(ox + ow * 0.14f, by), Offset(ox + ow * 0.86f, by), 4.5f * scale)
                     }
                 }
             }
@@ -680,12 +709,28 @@ private fun DrawScope.drawProjectile(p: Projectile, groundY: Float, scale: Float
 
     when (p.kind) {
         ProjectileKind.BOSS_ORB_PARRY -> {
-            val col = p.tint ?: CyanEnergy
+            val col = p.parryType.color
             val pulse = 1f + sin(animTime * 22f).toFloat() * 0.14f
-            drawCircle(col.copy(alpha = 0.30f), r * 1.65f * pulse, Offset(px, py))
+            drawCircle(col.copy(alpha = 0.34f), r * 1.75f * pulse, Offset(px, py))
             drawCircle(Color.White, r * 1.0f * pulse, Offset(px, py))
-            drawCircle(col, r * 1.15f * pulse, Offset(px, py), style = Stroke(4.5f * scale))
-            drawCircle(BrightGold, r * 0.44f, Offset(px, py))
+            drawCircle(col, r * 1.18f * pulse, Offset(px, py), style = Stroke(4.8f * scale))
+            when (p.parryType) {
+                ParryType.CYAN_COUNTER -> {
+                    drawLine(col, Offset(px - r * 0.7f, py), Offset(px + r * 0.7f, py), 3f * scale, StrokeCap.Round)
+                    drawLine(col, Offset(px, py - r * 0.7f), Offset(px, py + r * 0.7f), 3f * scale, StrokeCap.Round)
+                }
+                ParryType.GOLD_BURST -> {
+                    drawCircle(BrightGold, r * 0.56f, Offset(px, py))
+                    drawCircle(WarmAmber, r * 1.48f * pulse, Offset(px, py), style = Stroke(2.2f * scale))
+                }
+                ParryType.VIOLET_SHARD -> {
+                    drawCircle(Color(0xFFE9A8FF), r * 0.52f, Offset(px, py))
+                    for (k in 0 until 3) {
+                        val ang = animTime * 6f + k * 2.094f
+                        drawCircle(col, 4f * scale, Offset(px + cos(ang) * r * 1.42f, py + sin(ang) * r * 1.42f))
+                    }
+                }
+            }
         }
         ProjectileKind.BOSS_FIREBALL -> {
             val col = p.tint ?: SolarOrange
@@ -694,7 +739,8 @@ private fun DrawScope.drawProjectile(p: Projectile, groundY: Float, scale: Float
             drawCircle(BrightGold, r * 0.45f, Offset(px + r * 0.2f, py))
         }
         ProjectileKind.PLAYER_BOLT -> {
-            drawRoundRect(CyanEnergy, Offset(px - r * 1.4f, py - r * 0.5f), Size(r * 2.8f, r), CornerRadius(r * 0.5f))
+            val col = p.tint ?: CyanEnergy
+            drawRoundRect(col, Offset(px - r * 1.4f, py - r * 0.5f), Size(r * 2.8f, r), CornerRadius(r * 0.5f))
             drawRoundRect(Color.White, Offset(px - r * 1.4f, py - r * 0.5f), Size(r * 2.8f, r), CornerRadius(r * 0.5f), style = Stroke(2f * scale))
         }
         ProjectileKind.PLAYER_COMET -> {
@@ -703,10 +749,28 @@ private fun DrawScope.drawProjectile(p: Projectile, groundY: Float, scale: Float
             drawCircle(Color.White, r * 0.45f, Offset(px, py))
         }
         ProjectileKind.FIRE_EMBER -> {
-            drawCircle(SolarOrange, r * 0.9f, Offset(px, py))
+            drawCircle(p.tint ?: SolarOrange, r * 0.9f, Offset(px, py))
             drawCircle(BrightGold, r * 0.42f, Offset(px, py))
         }
     }
+}
+
+private fun DrawScope.drawChristmasStar(path: Path, cx: Float, cy: Float, r: Float, time: Float) {
+    val pulse = 1f + sin(time * 8f).toFloat() * 0.1f
+    drawCircle(BrightGold.copy(alpha = 0.28f), r * 1.5f * pulse, Offset(cx, cy))
+    path.reset()
+    val points = 10
+    for (i in 0 until points) {
+        val rad = if (i % 2 == 0) r * pulse else r * 0.45f * pulse
+        val ang = -Math.PI / 2.0 + i * Math.PI / 5.0
+        val px = cx + (cos(ang) * rad).toFloat()
+        val py = cy + (sin(ang) * rad).toFloat()
+        if (i == 0) path.moveTo(px, py) else path.lineTo(px, py)
+    }
+    path.close()
+    drawPath(path, BrightGold)
+    drawPath(path, LavaRed, style = Stroke(2.2f))
+    drawCircle(Color.White, r * 0.28f, Offset(cx, cy))
 }
 
 private fun DrawScope.drawAmberDiamond(path: Path, cx: Float, cy: Float, r: Float, doubleRing: Boolean) {

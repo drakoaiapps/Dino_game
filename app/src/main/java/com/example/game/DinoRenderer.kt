@@ -103,6 +103,7 @@ fun DrawScope.drawDinoSprite(
     shield: Boolean,
     crown: Boolean,
     isMastered: Boolean = false,
+    santaHat: Boolean = false,
 ) {
     val pal = resolveDinoPalette(skin, charSkin)
     val outline = (silhouetteColor ?: outlineOverride ?: pal.outline).copy(alpha = alpha)
@@ -177,6 +178,18 @@ fun DrawScope.drawDinoSprite(
                     drawPachycephalosaurus(x, groundY, scale, body, shade, belly, accent, outline, strokeW, alpha, animTime, legSwing)
                 DinoBodyShape.ALLOSAURUS ->
                     drawAllosaurus(x, groundY, scale, body, shade, belly, accent, outline, strokeW, alpha, animTime, legSwing)
+                DinoBodyShape.DILOPHOSAURUS ->
+                    drawDilophosaurus(x, groundY, scale, body, shade, belly, accent, outline, strokeW, alpha, animTime, legSwing)
+                DinoBodyShape.DIMETRODON ->
+                    drawDimetrodon(x, groundY, scale, body, shade, belly, accent, outline, strokeW, alpha, animTime, legSwing)
+                DinoBodyShape.KENTROSAURUS ->
+                    drawKentrosaurus(x, groundY, scale, body, shade, belly, accent, outline, strokeW, alpha, animTime, legSwing)
+                DinoBodyShape.GIGANOTOSAURUS ->
+                    drawGiganotosaurus(x, groundY, scale, body, shade, belly, accent, outline, strokeW, alpha, animTime, legSwing)
+                DinoBodyShape.WINTER_CERATOPS ->
+                    drawWinterCeratops(x, groundY, scale, body, shade, belly, accent, outline, strokeW, alpha, animTime, legSwing)
+                DinoBodyShape.FROST_REX ->
+                    drawFrostRex(x, groundY, scale, body, shade, belly, accent, outline, strokeW, alpha, animTime, legSwing)
                 DinoBodyShape.THEROPOD ->
                     drawTheropod(x, groundY, scale, body, shade, belly, accent, outline, strokeW, alpha, animTime, legSwing)
             }
@@ -191,6 +204,19 @@ fun DrawScope.drawDinoSprite(
                 }
                 drawPath(cPath, BrightGold)
                 drawPath(cPath, outline, style = Stroke(2.2f * scale))
+            }
+            if ((santaHat || skin.isChristmasExclusive) && silhouetteColor == null) {
+                val hx = x + 26f * scale
+                val hy = if (skin.bodyShape == DinoBodyShape.BRACHIOSAURUS) groundY - 104f * scale else groundY - 79f * scale
+                val hat = Path().apply {
+                    moveTo(hx, hy)
+                    lineTo(hx + 6f * scale, hy - 18f * scale)
+                    lineTo(hx + 24f * scale, hy)
+                    close()
+                }
+                drawPath(hat, Color(0xFFFF3855))
+                drawRoundRect(Color.White, Offset(hx - 2f * scale, hy - 3f * scale), Size(28f * scale, 6f * scale), CornerRadius(3f * scale))
+                drawCircle(Color.White, 4.5f * scale, Offset(hx + 5f * scale, hy - 19f * scale))
             }
         }
 
@@ -598,6 +624,124 @@ private fun DrawScope.drawAllosaurus(
         close()
     }
     drawPath(crest, accent); if (sw > 0f) drawPath(crest, outline, style = Stroke(2f * s))
+}
+
+private fun DrawScope.drawDilophosaurus(
+    x: Float, groundY: Float, s: Float,
+    body: Color, shade: Color, belly: Color, accent: Color, outline: Color,
+    sw: Float, alpha: Float, t: Float, legSwing: Float,
+) {
+    val frillPulse = 1f + sin(t * 9f).toFloat() * 0.14f
+    // Glowing flared venom neck frill
+    drawOval(accent, Offset(x + 12f * s, groundY - 76f * s), Size(24f * s * frillPulse, 30f * s))
+    if (sw > 0f) drawOval(outline, Offset(x + 12f * s, groundY - 76f * s), Size(24f * s * frillPulse, 30f * s), style = Stroke(2f * s))
+    drawTheropodBase(x, groundY, s, body, shade, belly, outline, sw, alpha, t, legSwing, snoutLen = 36f)
+    // Twin head crests
+    val crest = Path().apply {
+        moveTo(x + 26f * s, groundY - 78f * s)
+        quadraticTo(x + 36f * s, groundY - 94f * s, x + 50f * s, groundY - 78f * s)
+        close()
+    }
+    drawPath(crest, accent); if (sw > 0f) drawPath(crest, outline, style = Stroke(2f * s))
+}
+
+private fun DrawScope.drawDimetrodon(
+    x: Float, groundY: Float, s: Float,
+    body: Color, shade: Color, belly: Color, accent: Color, outline: Color,
+    sw: Float, alpha: Float, t: Float, legSwing: Float,
+) {
+    // Broad sun-sail fin along back
+    val sail = Path().apply {
+        moveTo(x - 4f * s, groundY - 34f * s)
+        quadraticTo(x + 20f * s, groundY - 88f * s, x + 44f * s, groundY - 36f * s)
+        close()
+    }
+    drawPath(sail, accent)
+    if (sw > 0f) {
+        drawPath(sail, outline, style = Stroke(sw))
+        for (i in 1..4) {
+            val rx = x + (4f + i * 7f) * s
+            drawLine(shade, Offset(rx, groundY - 36f * s), Offset(rx + 2f * s, groundY - 64f * s), 2f * s)
+        }
+    }
+    val tail = Path().apply {
+        moveTo(x + 2f * s, groundY - 28f * s)
+        lineTo(x - 28f * s, groundY - 22f * s + sin(t * 10f).toFloat() * 3f * s)
+        lineTo(x + 4f * s, groundY - 14f * s)
+        close()
+    }
+    drawPath(tail, shade); if (sw > 0f) drawPath(tail, outline, style = Stroke(sw))
+    drawRoundRect(shade, Offset(x + (4f - legSwing * 0.4f) * s, groundY - 18f * s), Size(14f * s, 18f * s), CornerRadius(4f * s))
+    drawRoundRect(body, Offset(x + (28f + legSwing * 0.4f) * s, groundY - 18f * s), Size(14f * s, 18f * s), CornerRadius(4f * s))
+    drawOval(body, Offset(x - 6f * s, groundY - 40f * s), Size(54f * s, 26f * s))
+    drawOval(belly, Offset(x + 6f * s, groundY - 24f * s), Size(32f * s, 10f * s))
+    if (sw > 0f) drawOval(outline, Offset(x - 6f * s, groundY - 40f * s), Size(54f * s, 26f * s), style = Stroke(sw))
+    drawRoundRect(body, Offset(x + 40f * s, groundY - 44f * s), Size(30f * s, 22f * s), CornerRadius(7f * s))
+    if (sw > 0f) drawRoundRect(outline, Offset(x + 40f * s, groundY - 44f * s), Size(30f * s, 22f * s), CornerRadius(7f * s), style = Stroke(sw))
+    drawFace(x + 58f * s, groundY - 35f * s, s, outline, alpha, x + 50f * s, x + 70f * s, groundY - 27f * s)
+}
+
+private fun DrawScope.drawKentrosaurus(
+    x: Float, groundY: Float, s: Float,
+    body: Color, shade: Color, belly: Color, accent: Color, outline: Color,
+    sw: Float, alpha: Float, t: Float, legSwing: Float,
+) {
+    drawStegosaurus(x, groundY, s, body, shade, belly, accent, outline, sw, alpha, t, legSwing)
+    // Shoulder spike + sharp tail spines
+    val shoulder = Path().apply {
+        moveTo(x + 34f * s, groundY - 36f * s); lineTo(x + 54f * s, groundY - 56f * s); lineTo(x + 42f * s, groundY - 28f * s); close()
+    }
+    drawPath(shoulder, BrightGold)
+    if (sw > 0f) drawPath(shoulder, outline, style = Stroke(1.8f * s))
+}
+
+private fun DrawScope.drawGiganotosaurus(
+    x: Float, groundY: Float, s: Float,
+    body: Color, shade: Color, belly: Color, accent: Color, outline: Color,
+    sw: Float, alpha: Float, t: Float, legSwing: Float,
+) {
+    // Tall massive alpha predator with dorsal ridge spikes
+    for (i in 0 until 4) {
+        val sx = x + 6f * s
+        val sy = groundY - (56f - i * 8f) * s
+        val sp = Path().apply { moveTo(sx, sy); lineTo(sx - 9f * s, sy - 5f * s); lineTo(sx, sy - 9f * s); close() }
+        drawPath(sp, accent)
+    }
+    drawTheropodBase(x, groundY, s * 1.06f, body, shade, belly, outline, sw, alpha, t, legSwing, snoutLen = 44f)
+    // Chin ridge & golden brow crest
+    val brow = Path().apply {
+        moveTo(x + 28f * s, groundY - 82f * s); lineTo(x + 44f * s, groundY - 90f * s); lineTo(x + 52f * s, groundY - 82f * s); close()
+    }
+    drawPath(brow, accent); if (sw > 0f) drawPath(brow, outline, style = Stroke(2f * s))
+}
+
+private fun DrawScope.drawWinterCeratops(
+    x: Float, groundY: Float, s: Float,
+    body: Color, shade: Color, belly: Color, accent: Color, outline: Color,
+    sw: Float, alpha: Float, t: Float, legSwing: Float,
+) {
+    drawTriceratops(x, groundY, s, body, shade, belly, accent, outline, sw, alpha, t, legSwing)
+    // Festive reindeer antlers + glowing red nose + green bell collar!
+    drawLine(Color(0xFFFFD84D), Offset(x + 42f * s, groundY - 62f * s), Offset(x + 36f * s, groundY - 88f * s), 3.2f * s, StrokeCap.Round)
+    drawLine(Color(0xFFFFD84D), Offset(x + 38f * s, groundY - 76f * s), Offset(x + 28f * s, groundY - 84f * s), 2.5f * s, StrokeCap.Round)
+    drawLine(Color(0xFFFFD84D), Offset(x + 37f * s, groundY - 82f * s), Offset(x + 46f * s, groundY - 88f * s), 2.5f * s, StrokeCap.Round)
+    drawCircle(Color(0xFFFF3855), 5f * s, Offset(x + 67f * s, groundY - 46f * s))
+    drawCircle(Color(0xFF2CE58B), 4.5f * s, Offset(x + 34f * s, groundY - 30f * s))
+}
+
+private fun DrawScope.drawFrostRex(
+    x: Float, groundY: Float, s: Float,
+    body: Color, shade: Color, belly: Color, accent: Color, outline: Color,
+    sw: Float, alpha: Float, t: Float, legSwing: Float,
+) {
+    drawTheropodBase(x, groundY, s * 1.04f, body, shade, belly, outline, sw, alpha, t, legSwing, snoutLen = 38f)
+    // Ice crystal dorsal spines & festive red scarf!
+    for (i in 0 until 3) {
+        val sy = groundY - (56f - i * 9f) * s
+        val sp = Path().apply { moveTo(x + 7f * s, sy); lineTo(x - 4f * s, sy - 6f * s); lineTo(x + 7f * s, sy - 11f * s); close() }
+        drawPath(sp, Color(0xFFE0FCFF))
+    }
+    drawRoundRect(Color(0xFFFF3855), Offset(x + 16f * s, groundY - 56f * s), Size(28f * s, 7f * s), CornerRadius(3f * s))
 }
 
 private fun DrawScope.drawTheropodBase(

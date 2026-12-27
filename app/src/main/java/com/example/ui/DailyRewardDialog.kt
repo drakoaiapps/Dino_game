@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
+import com.example.game.ChristmasEvent
 import com.example.game.DailyRewardDef
 import com.example.game.PlayerSaveData
 import com.example.game.ProgressionCatalog
@@ -110,10 +111,11 @@ fun DailyRewardDialog(
                     }
                 }
 
+                val decBonus = if (ChristmasEvent.isActive()) " + 3 ★ de Natal!" else ""
                 ShellyDialogueRow(
                     quote = when {
-                        justClaimed != null -> "Ebaaa! Aqui está seu presente: ${justClaimed!!.label}! Volte amanhã!"
-                        canClaim -> "Separei uma surpresa especial de fósseis pra sua corrida de hoje!"
+                        justClaimed != null -> "Ebaaa! Aqui está seu presente: ${justClaimed!!.label}$decBonus Volte amanhã!"
+                        canClaim -> "Separei uma surpresa especial de fósseis pra sua corrida de hoje!$decBonus"
                         else -> "Você já pegou o presente de hoje! Descanse e volte amanhã!"
                     },
                     label = "SHELLY • PRESENTE DIÁRIO",

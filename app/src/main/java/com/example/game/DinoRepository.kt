@@ -181,6 +181,7 @@ class DinoRepository(context: Context) {
 
         PlayerSaveData(
             amber = json.optInt("amber", 0),
+            christmasStars = json.optInt("christmasStars", 0),
             bestScore = json.optInt("bestScore", 0),
             bestScoreNormal = json.optInt("bestScoreNormal", 0),
             bestScoreHard = json.optInt("bestScoreHard", 0),
@@ -190,6 +191,11 @@ class DinoRepository(context: Context) {
             amberRushBest = json.optInt("amberRushBest", 0),
             gauntletBestBosses = json.optInt("gauntletBestBosses", 0),
             instinctBestScore = json.optInt("instinctBestScore", 0),
+            turboBestScore = json.optInt("turboBestScore", 0),
+            stormBestEvents = json.optInt("stormBestEvents", 0),
+            skyBestScore = json.optInt("skyBestScore", 0),
+            christmasBestScore = json.optInt("christmasBestScore", 0),
+            futureBestScore = json.optInt("futureBestScore", 0),
             maxDistance = json.optInt("maxDistance", 0),
             totalBossesDefeated = json.optInt("totalBossesDefeated", 0),
             totalRuns = json.optInt("totalRuns", 0),
@@ -208,7 +214,9 @@ class DinoRepository(context: Context) {
             soundEnabled = json.optBoolean("soundEnabled", true),
             hapticsEnabled = json.optBoolean("hapticsEnabled", true),
             tutorialCompleted = json.optBoolean("tutorialCompleted", false),
+            introStorySeen = json.optBoolean("introStorySeen", false),
             storyEndingSeen = json.optBoolean("storyEndingSeen", false),
+            secretMillionMetersReached = json.optBoolean("secretMillionMetersReached", false),
             digUnlocked = json.optBoolean("digUnlocked", false),
             fossilCoins = json.optInt("fossilCoins", 0),
             nextDigAvailableMs = json.optLong("nextDigAvailableMs", 0L),
@@ -230,6 +238,7 @@ class DinoRepository(context: Context) {
 
     private fun toJsonString(data: PlayerSaveData): String = JSONObject().apply {
         put("amber", data.amber)
+        put("christmasStars", data.christmasStars)
         put("bestScore", data.bestScore)
         put("bestScoreNormal", data.bestScoreNormal)
         put("bestScoreHard", data.bestScoreHard)
@@ -239,6 +248,11 @@ class DinoRepository(context: Context) {
         put("amberRushBest", data.amberRushBest)
         put("gauntletBestBosses", data.gauntletBestBosses)
         put("instinctBestScore", data.instinctBestScore)
+        put("turboBestScore", data.turboBestScore)
+        put("stormBestEvents", data.stormBestEvents)
+        put("skyBestScore", data.skyBestScore)
+        put("christmasBestScore", data.christmasBestScore)
+        put("futureBestScore", data.futureBestScore)
         put("maxDistance", data.maxDistance)
         put("totalBossesDefeated", data.totalBossesDefeated)
         put("totalRuns", data.totalRuns)
@@ -293,7 +307,9 @@ class DinoRepository(context: Context) {
         put("soundEnabled", data.soundEnabled)
         put("hapticsEnabled", data.hapticsEnabled)
         put("tutorialCompleted", data.tutorialCompleted)
+        put("introStorySeen", data.introStorySeen)
         put("storyEndingSeen", data.storyEndingSeen)
+        put("secretMillionMetersReached", data.secretMillionMetersReached)
         put("digUnlocked", data.digUnlocked)
         put("fossilCoins", data.fossilCoins)
         put("nextDigAvailableMs", data.nextDigAvailableMs)
